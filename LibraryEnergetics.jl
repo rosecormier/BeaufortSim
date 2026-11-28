@@ -160,41 +160,28 @@ function ur′_uφ′_Uφ_over_r_ccc(i, j, k, grid, ux, uy, Ur, Uφ)
     volume.
    =#
 
-   #r = @inbounds sqrt(xnodes(grid, Center())[i, j, k]^2 + ynodes(grid, Center())[i, j, k]^2)
-   #φ = @inbounds atan(ℑyᵃᶜᵃ(i, j, k, grid, ynodes(grid, Center())),
-   #                   ℑxᶜᵃᵃ(i, j, k, grid, xnodes(grid, Center()))
-   #                  )
-
    ux_ccc = @inbounds ℑxᶜᵃᵃ(i, j, k, grid, ux)
    uy_ccc = @inbounds ℑyᵃᶜᵃ(i, j, k, grid, uy)
-   ur_ccc = @inbounds (ux_ccc * cos(φ_cca(i, j, k, grid))) + (uy_ccc * sin(φ_cca(i, j, k, grid))) #(ux_ccc * cos(φ)) + (uy_ccc * sin(φ))
-   uφ_ccc = @inbounds (uy_ccc * cos(φ_cca(i, j, k, grid))) - (ux_ccc * sin(φ_cca(i, j, k, grid))) #(uy_ccc * cos(φ)) - (ux_ccc * sin(φ))
+   ur_ccc = @inbounds (ux_ccc * cos(φ_cca(i, j, k, grid))) + (uy_ccc * sin(φ_cca(i, j, k, grid)))
+   uφ_ccc = @inbounds (uy_ccc * cos(φ_cca(i, j, k, grid))) - (ux_ccc * sin(φ_cca(i, j, k, grid)))
 
    ur′_ccc       = @inbounds ur′(i, j, k, grid, ur_ccc, Ur)
    uφ′_ccc       = @inbounds uφ′(i, j, k, grid, uφ_ccc, Uφ)
-   Uφ_over_r_ccc = @inbounds Uφ[i, j, k] / r_cca(i, j, k, grid) ##r[i, j, k]
+   Uφ_over_r_ccc = @inbounds Uφ[i, j, k] / r_cca(i, j, k, grid)
 
-   return @inbounds -(Uφ_over_r_ccc * ur′_ccc * uφ′_ccc)
+   return @inbounds Uφ_over_r_ccc * ur′_ccc * uφ′_ccc
 end
 
 function negative_∂rUφ_ur′_uφ′_ccc(i, j, k, grid, ux, uy, Ur, Uφ, ∂rUφ)
    #=
-   Function to compute (negative ur′ times uφ′ times r-derivative of Uφ) in
+   Function to compute (ur′ times uφ′ times r-derivative of Uφ) in
     single control volume.
    =#
 
-   #φ = @inbounds atan(ℑyᵃᶜᵃ(i, j, k, grid, ynodes(grid, Center())),
-   #                   ℑxᶜᵃᵃ(i, j, k, grid, xnodes(grid, Center()))
-   #                  )
-
    ux_ccc = @inbounds ℑxᶜᵃᵃ(i, j, k, grid, ux)
    uy_ccc = @inbounds ℑyᵃᶜᵃ(i, j, k, grid, uy)
-   ur_ccc = @inbounds (ux_ccc * cos(φ_cca(i, j, k, grid))) + (uy_ccc * sin(φ_cca(i, j, k, grid))) #(ux_ccc * cos(φ)) + (uy_ccc * sin(φ))
-   uφ_ccc = @inbounds (uy_ccc * cos(φ_cca(i, j, k, grid))) - (ux_ccc * sin(φ_cca(i, j, k, grid))) #(uy_ccc * cos(φ)) - (ux_ccc * sin(φ))
-
-   
-   #ur_ccc = @inbounds (ux_ccc * cos(φ)) + (uy_ccc * sin(φ))
-   #uφ_ccc = @inbounds (uy_ccc * cos(φ)) - (ux_ccc * sin(φ))
+   ur_ccc = @inbounds (ux_ccc * cos(φ_cca(i, j, k, grid))) + (uy_ccc * sin(φ_cca(i, j, k, grid)))
+   uφ_ccc = @inbounds (uy_ccc * cos(φ_cca(i, j, k, grid))) - (ux_ccc * sin(φ_cca(i, j, k, grid)))
 
    ur′_ccc  = @inbounds ur′(i, j, k, grid, ur_ccc, Ur)
    uφ′_ccc  = @inbounds uφ′(i, j, k, grid, uφ_ccc, Uφ)
@@ -205,9 +192,9 @@ end
 
 function negative_∂zUφ_uφ′_uz′_ccc(i, j, k, grid, ux, uy, uz, Uφ, Uz, ∂zUφ)
    #=
-   Function to compute (negative uφ′ times uz′ times z-derivative of Uφ) in 
+   Function to compute (uφ′ times uz′ times z-derivative of Uφ) in 
     single control volume.
-   For a purely azimuthal background flow, this is the BCI term in the PKE
+   For a purely negative-azimuthal background flow, this is the BCI term in the PKE
     budget.
    =#
 
@@ -217,7 +204,7 @@ function negative_∂zUφ_uφ′_uz′_ccc(i, j, k, grid, ux, uy, uz, Uφ, Uz, �
 
    ux_ccc = @inbounds ℑxᶜᵃᵃ(i, j, k, grid, ux)
    uy_ccc = @inbounds ℑyᵃᶜᵃ(i, j, k, grid, uy)
-   uφ_ccc = @inbounds (uy_ccc * cos(φ)) - (ux_ccc * sin(φ)) 
+   uφ_ccc = @inbounds (uy_ccc * cos(φ_cca(i, j, k, grid))) - (ux_ccc * sin(φ_cca(i, j, k, grid)))
 
    uφ′_ccc  = @inbounds uφ′(i, j, k, grid, uφ_ccc, Uφ)
    uz′_ccc  = @inbounds ℑzᵃᵃᶜ(i, j, k, grid, uz′, uz, Uz) 
@@ -272,10 +259,8 @@ function IsWithinGyreRegion(i, j, k, grid, integrand, p::GyreParams)
    =#
 
    isWithinGyreRegion = @inbounds (-(2 * p.σr) ≤ grid.yᵃᶜᵃ[j] ≤ (2 * p.σr)
-                                   && -sqrt((2 * p.σr)^2 - grid.yᵃᶜᵃ[j]^2) ≤
-                                      grid.xᶜᵃᵃ[i] ≤ 
-                                      sqrt((2 * p.σr)^2 - grid.yᵃᶜᵃ[j]^2)
-                                   && -(2 * p.σz) ≤ grid.z.cᵃᵃᶜ[k] ≤ 0
+     && -sqrt((2 * p.σr)^2 - grid.yᵃᶜᵃ[j]^2) ≤ grid.xᶜᵃᵃ[i] ≤  sqrt((2 * p.σr)^2 - grid.yᵃᶜᵃ[j]^2)
+     && -(2 * p.σz) ≤ grid.z.cᵃᵃᶜ[k] ≤ 0
                                   )
    return isWithinGyreRegion
 end
@@ -434,16 +419,6 @@ function gyre_BCI_transfer(simulation, p::GyreParams, backgroundFields)
    @compute mask = Field(KernelFunctionOperation{Center, Center, Center}(IsWithinModelGyreRegion, grid, BCI_transfer))
 
    compute!(Integral(BCI_transfer, mask = mask))
-end
-
-function TKEProduction(simulation, Ux, Uy, Uz)
-
-   grid    = simulation.model.grid
-   u, v, w = simulation.model.velocities
-
-   TKE_production_op = TurbulentKineticEnergyShearProductionRate(simulation.model; U = Ux, V = Uy, W = Uz, grid = grid)
-   
-   compute!(Integral(Field(TKE_production_op)))
 end
 
 ################################################################
