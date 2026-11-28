@@ -17,7 +17,8 @@ function GetSymmetricRangeLims(scalar_field;
     'prescribed_max' as the absolute maximum of the data instead.
    =#
    
-   field_max  = CUDA.@allowscalar max(maximum(abs.(scalar_field)), prescribed_max)
+   field_max  = CUDA.@allowscalar max(maximum(abs.(scalar_field)),
+                                      prescribed_max)
    field_lims = [-(max_fraction * field_max), (max_fraction * field_max)]
 end
 
@@ -31,7 +32,8 @@ function GetNonnegativeRangeLims(scalar_field;
     'prescribed_max' as the absolute maximum of the data instead.
    =#
    
-   field_max  = CUDA.@allowscalar max(maximum(abs.(scalar_field)), prescribed_max)
+   field_max  = CUDA.@allowscalar max(maximum(abs.(scalar_field)),
+                                      prescribed_max)
    field_lims = [0, (max_fraction * field_max)]
 end
 
@@ -45,7 +47,8 @@ function GetNonpositiveRangeLims(scalar_field;
     'prescribed_max' as the absolute maximum of the data instead.
    =#
    
-   field_min  = CUDA.@allowscalar min(minimum(scalar_field), prescribed_min)
+   field_min  = CUDA.@allowscalar min(minimum(scalar_field),
+                                      prescribed_min)
    field_lims = [(max_fraction * field_min), 0]
 end
 
@@ -146,7 +149,8 @@ function plot_frame_heatmaps_b_ur_uφ_uz(ax_b, ax_ur, ax_uφ, ax_uz, dictFields,
       
       for key in keys(dictFields)
          if !(key in keys(colorranges))
-            colorranges[key] = get_symm_range_lims(dictFields[key], max_fraction = colorbar_max_fraction)
+            colorranges[key] = GetSymmetricRangeLims(dictFields[key];
+                                           max_fraction = colorbar_max_fraction)
          end
       end
       
@@ -161,7 +165,7 @@ function plot_frame_heatmaps_b_ur_uφ_uz(ax_b, ax_ur, ax_uφ, ax_uz, dictFields,
 
    elseif !fixed_colorbar #Colorbar adjusts on every frame
       
-      hm_b  = heatmap!(ax_b, axis1, axis2_zC, dictFields["b"],
+      hm_b  = heatmap!(ax_b, axis1, axis2_zC, adapt(Array, dictFields["b"]),
                        colormap = colormap)
       hm_ur = heatmap!(ax_ur, axis1, axis2_zC, dictFields["ur"],
                        colormap = colormap)
@@ -181,7 +185,7 @@ function plot_fig_heatmaps_b_ur_uφ_uz(dictFields, axis1, axis2_zC, axis2_zF,
                                                    "ur" => L"$u_r$", 
                                                    "uφ" => L"$u_{\phi}$", 
                                                    "uz" => L"$u_z$"), 
-                                  colorranges = Dict(), 
+                                  colorranges = Dict(), fixed_colorbar = false,
                                   colormap = Reverse(:RdBu_5))
    #=
    Given arrays of data for fields b, ur, uφ, uz, plot heatmaps of all 4
@@ -189,18 +193,13 @@ function plot_fig_heatmaps_b_ur_uφ_uz(dictFields, axis1, axis2_zC, axis2_zF,
     single figure.
    =#
    
-   for key in keys(dictFields) #Default to symmetric colorranges based on limits of data
-      if !(key in keys(colorranges))
-         colorranges[key] = get_symm_range_lims(dictFields[key], max_fraction = colorbar_max_fraction)
-      end
-   end
-   
    fig, ax_b, ax_ur, ax_uφ, ax_uz = set_up_fig_heatmaps_b_ur_uφ_uz(ax_kwargs,
                                                                    ax_titles)
    
    hm_b, hm_ur, hm_uφ, hm_uz = plot_frame_heatmaps_b_ur_uφ_uz(ax_b, ax_ur, 
                                      ax_uφ, ax_uz, dictFields, axis1, axis2_zC,
-                                     axis2_zF, colorranges, colormap)
+                                     axis2_zF, colorranges, colormap;
+                                     fixed_colorbar = false)
                     
    Colorbar(fig[2, 2], hm_b, tickformat = "{:.1e}", label = "m/s²")
    Colorbar(fig[2, 4], hm_ur, tickformat = "{:.1e}", label = "m/s")
@@ -253,7 +252,8 @@ function plot_frame_heatmaps_b_ζ(ax_b, ax_ζ, dictFields, axis1, axis2,
    
       for key in keys(dictFields)
          if !(key in keys(colorranges))
-            colorranges[key] = get_symm_range_lims(dictFields[key], max_fraction = colorbar_max_fraction)
+            colorranges[key] = GetSymmetricRangeLims(dictFields[key];
+                                           max_fraction = colorbar_max_fraction)
          end
       end
       
@@ -285,7 +285,8 @@ function plot_fig_heatmaps_b_ζ(dictFields, axis1,
 
    fig, ax_b, ax_ζ = set_up_fig_heatmaps_b_ζ(ax_kwargs, ax_titles)
    
-   hm_b, hm_ζ = plot_frame_heatmaps_b_ζ(ax_b, ax_ζ, dictFields, axis1, axis2, colorranges, colormap)
+   hm_b, hm_ζ = plot_frame_heatmaps_b_ζ(ax_b, ax_ζ, dictFields, axis1, axis2,
+                                        colorranges, colormap)
                     
    Colorbar(fig[2, 2], hm_b, tickformat = "{:.1e}", label = "m/s²")
    Colorbar(fig[2, 4], hm_ζ, tickformat = "{:.1e}", label = "1/s")
@@ -686,7 +687,8 @@ function OkuboWeiss(u, v, Δx, Δy;
    =#
 
    Sn = normalStrainInHorizontalFlow(u, v, Δx, Δy; 
-                                     x_idx = x_idx, y_idx = y_idx, z_idx = z_idx)
+                                     x_idx = x_idx, y_idx = y_idx,
+                                     z_idx = z_idx)
    Ss = shearStrainInHorizontalFlow(u, v, Δx, Δy; 
                                     x_idx = x_idx, y_idx = y_idx, z_idx = z_idx)
    ζ  = ωz(u, v, Δx, Δy; x_idx = x_idx, y_idx = y_idx, z_idx = z_idx)
