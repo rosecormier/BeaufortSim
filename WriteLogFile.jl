@@ -2,7 +2,8 @@ function WriteLogFile(simulation, Δt, Δt_save, tf, duration, runLabel::String,
                       gridParams::GridParams, gyreParams::GyreParams, 
                       stratParams::DoubleTanhStratParams, 
                       perturbParams::PerturbationParams, 
-                      simParams::SimulationParams)
+                      simParams::SimulationParams,
+                      visParams::VisParams)
 
    logfilepath = joinpath("./Logs", "log_$(runLabel).txt")
    
@@ -45,7 +46,9 @@ function WriteLogFile(simulation, Δt, Δt_save, tf, duration, runLabel::String,
       
       write(file, "Δt, Δt_save, tf = $(Δt), $(Δt_save), $(tf) \n\n")
       write(file, "Total number of iterations = $(iteration(simulation)) \n")
-      write(file, "Simulation runtime = $(duration) \n")
+      write(file, "Simulation runtime = $(duration) \n\n")
+      
+      write(file, "Nr, Nφ = $(visParams.Nr), $(visParams.Nφ) \n")
    end
 
 end
