@@ -24,7 +24,10 @@ using CUDA, Random
 @inline GeneralψPerturbedᶜᶜᶠ(i, j, k, g, Ψᶜᶜᶠ, ψ′) = @inbounds ψ′[i, j, k] * Ψᶜᶜᶠ(i, j, k, g)
 
 #Double-tanh buoyancy function
-@inline buoyancyDoubleTanh(z, p::DoubleTanhStratParams) = @. -(p.gravity / p.ρ₀) * (p.A_s * tanh((z - p.z_s) / p.C_s) + p.A_d * tanh((z - p.z_d) / p.C_d))
+@inline BuoyancyDoubleTanh(z, p::DoubleTanhStratParams) = @. -(p.gravity / p.ρ₀) * (p.A_s * tanh((z - p.z_s) / p.C_s) + p.A_d * tanh((z - p.z_d) / p.C_d))
+
+#N² corresponding to double-tanh buoyancy function
+@inline N²DoubleTanh(z, p::DoubleTanhStratParams) = @. -(p.gravity / p.ρ₀) * ((p.A_s / p.C_s) * (sech((z - p.z_s) / p.C_s))^2 + (p.A_d / p.C_d) * (sech((z - p.z_d) / p.C_d))^2)
 
 function GridAndDiscretelyBalancedBackgroundFields(gridParams::GridParams,
                                                    gyreParams::GyreParams,
@@ -120,23 +123,35 @@ function GridAndDiscretelyBalancedBackgroundFields(gridParams::GridParams,
    Lz = gridParams.Lz #Because we can't pass 'gridParams' to a KernelFunction
    
    @inline LinearBᵃᵃᶜ(i, j, k, g)      = @inbounds gyreParams.N²_far * (g.z.cᵃᵃᶜ[k] + Lz / 2)
-   @inline DoubleTanhBᵃᵃᶜ(i, j, k, g)  = @inbounds buoyancyDoubleTanh(g.z.cᵃᵃᶜ[k], doubleTanhStratParams)
+   @inline DoubleTanhBᵃᵃᶜ(i, j, k, g)  = @inbounds BuoyancyDoubleTanh(g.z.cᵃᵃᶜ[k], doubleTanhStratParams)
    @inline ThermalWindBᶜᶜᶜ(i, j, k, g) = @inbounds gyreParams.f * ∂Ψ∂z_ccc_Field[i, j, k]
    
    @inline TotalConstAmbientStratBᶜᶜᶜ(i, j, k, g)      = @inbounds LinearBᵃᵃᶜ(i, j, k, g) + ThermalWindBᶜᶜᶜ(i, j, k, g)
    @inline TotalDoubleTanhAmbientStratBᶜᶜᶜ(i, j, k, g) = @inbounds LinearBᵃᵃᶜ(i, j, k, g) + DoubleTanhBᵃᵃᶜ(i, j, k, g) + ThermalWindBᶜᶜᶜ(i, j, k, g)
 
    if gyreParams.doubleTanhAmbientStrat
+
       @compute b_TWB = Field(KernelFunctionOperation{Center, Center, Center}(TotalDoubleTanhAmbientStratBᶜᶜᶜ, grid))
+      
+      bot_zF = no_offset_view(adapt(Array, grid.z.cᵃᵃᶠ))[gridParams.Hz + 1]
+      top_zF = no_offset_view(adapt(Array, grid.z.cᵃᵃᶠ)
+                             )[gridParams.Nz + 1 + gridParams.Hz + 1]
+      
+      @inline ∂b∂z_cc(i, j, g, ∂2Ψ∂z2_ccf_Field, zF) = @inbounds gyreParams.N²_far + gyreParams.f * ∂2Ψ∂z2_ccf_Field[i, j] + N²DoubleTanh(zF, doubleTanhStratParams)
+   
+      @compute ∂b∂z_bot = Field(KernelFunctionOperation{Center, Center, Nothing}(∂b∂z_cc, grid, bot_∂2Ψ∂z2_ccf, bot_zF))
+      @compute ∂b∂z_top = Field(KernelFunctionOperation{Center, Center, Nothing}(∂b∂z_cc, grid, top_∂2Ψ∂z2_ccf, top_zF))
+   
    else
+   
       @compute b_TWB = Field(KernelFunctionOperation{Center, Center, Center}(TotalConstAmbientStratBᶜᶜᶜ, grid))
+      
+      @inline ∂b∂z(i, j, g, ∂2Ψ∂z2_ccf_Field) = @inbounds gyreParams.N²_far + gyreParams.f * ∂2Ψ∂z2_ccf_Field[i, j]
+   
+      @compute ∂b∂z_bot = Field(KernelFunctionOperation{Center, Center, Nothing}(∂b∂z, grid, bot_∂2Ψ∂z2_ccf))
+      @compute ∂b∂z_top = Field(KernelFunctionOperation{Center, Center, Nothing}(∂b∂z, grid, top_∂2Ψ∂z2_ccf))   
    end
-   
-   @inline ∂b∂z(i, j, g, ∂2Ψ∂z2_ccf_Field) = @inbounds gyreParams.N²_far + gyreParams.f * ∂2Ψ∂z2_ccf_Field[i, j]
-   
-   @compute ∂b∂z_bot = Field(KernelFunctionOperation{Center, Center, Nothing}(∂b∂z, grid, bot_∂2Ψ∂z2_ccf))
-   @compute ∂b∂z_top = Field(KernelFunctionOperation{Center, Center, Nothing}(∂b∂z, grid, top_∂2Ψ∂z2_ccf))
-   
+
    ##########################
    # Optional visualization #
    ##########################
@@ -145,8 +160,8 @@ function GridAndDiscretelyBalancedBackgroundFields(gridParams::GridParams,
       visualize_B_and_N²_vs_z(b_TWB, 
                               Field(KernelFunctionOperation{Center, Center, Center}(ThermalWindBᶜᶜᶜ, grid)), 
                               Field(KernelFunctionOperation{Center, Center, Center}(LinearBᵃᵃᶜ, grid)), 
-                              grid, x_idx, y_idx, gyreParams, nothing, 
-                              gridParams.Hz)
+                              grid, x_idx, y_idx, gridParams, gyreParams,
+                              doubleTanhStratParams)
    end
 
    #######################################
@@ -198,9 +213,20 @@ function GridAndDiscretelyBalancedBackgroundFields(gridParams::GridParams,
    @compute ∂Ψ∂z_perturbed_ccc_Field = Field(∂z(Ψperturbed_ccf_Field))
    
    @inline ThermalWind_b_perturbedᶜᶜᶜ(i, j, k, g) = @inbounds gyreParams.f * ∂Ψ∂z_perturbed_ccc_Field[i, j, k]
-   @inline perturbed_bᶜᶜᶜ(i, j, k, g) = @inbounds LinearBᵃᵃᶜ(i, j, k, g) + ThermalWind_b_perturbedᶜᶜᶜ(i, j, k, g)
    
-   @compute b_perturbed = Field(KernelFunctionOperation{Center, Center, Center}(perturbed_bᶜᶜᶜ, grid))
+   if gyreParams.doubleTanhAmbientStrat
+      
+      @inline perturbed_bᶜᶜᶜ_DoubleTanhAmbientStrat(i, j, k, g) = @inbounds LinearBᵃᵃᶜ(i, j, k, g) + DoubleTanhBᵃᵃᶜ(i, j, k, g) + ThermalWind_b_perturbedᶜᶜᶜ(i, j, k, g)
+      
+      @compute b_perturbed = Field(KernelFunctionOperation{Center, Center, Center}(perturbed_bᶜᶜᶜ_DoubleTanhAmbientStrat, grid))
+   
+   else
+      
+      @inline perturbed_bᶜᶜᶜ_ConstAmbientStrat(i, j, k, g) = @inbounds LinearBᵃᵃᶜ(i, j, k, g) + ThermalWind_b_perturbedᶜᶜᶜ(i, j, k, g)
+      
+      @compute b_perturbed = Field(KernelFunctionOperation{Center, Center, Center}(perturbed_bᶜᶜᶜ_ConstAmbientStrat, grid))
+   end
+   
    @compute u_perturbed = Field(-∂y(Ψperturbed_ffc_Field))
    @compute v_perturbed = Field(∂x(Ψperturbed_ffc_Field))
    @compute w_perturbed = Field((-∂x(∂y(Ψperturbed_fff_Field)) + ∂y(∂x(Ψperturbed_fff_Field))))
@@ -212,6 +238,3 @@ function GridAndDiscretelyBalancedBackgroundFields(gridParams::GridParams,
            (b_perturbed, u_perturbed, v_perturbed, w_perturbed)
           )
 end
-
-#N² corresponding to double-tanh buoyancy function
-@inline N²DoubleTanh(z, p::DoubleTanhStratParams) = @. -(p.gravity / p.ρ₀) * ((p.A_s / p.C_s) * (sech((z - p.z_s) / p.C_s))^2 + (p.A_d / p.C_d) * (sech((z - p.z_d) / p.C_d))^2)
