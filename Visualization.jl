@@ -1,9 +1,10 @@
 include("FourierDiagnostics.jl")
 include("LibraryDynamics.jl")
 include("LibraryVisualization.jl")
+include("Parameters.jl")
 include("ReadSimulationOutputs.jl")
 
-using Adapt, CairoMakie, CommonDataModel, CUDA, DataStructures
+using Adapt, CairoMakie, ColorSchemes, CommonDataModel, CUDA, DataStructures
 using Glob, LaTeXStrings
 using Oceananigans
 using Oceananigans.AbstractOperations
@@ -18,12 +19,13 @@ update_theme!(theme_latexfonts(), fontsize = 16)
 ################################################################################
 
 function visualize_B_and_N²_vs_z(B_total, b_TWB, b_linear, grid, x_idx, y_idx,
-                                 gyreParams, doubleTanhParams, Hz)
+                                 gridParams::GridParams, gyreParams::GyreParams,
+                                 doubleTanhStratParams::DoubleTanhStratParams)
 
    B_total_slice = no_offset_view(adapt(Array, B_total))[x_idx, y_idx, :]
-   b_TWB_slice  = no_offset_view(adapt(Array, b_TWB)
-                                )[x_idx, y_idx,
-                                  (Hz + 1):(length(grid.z.cᵃᵃᶜ) - Hz)]
+   b_TWB_slice = no_offset_view(adapt(Array, b_TWB)
+                    )[x_idx, y_idx, 
+                      (gridParams.Hz + 1):(length(grid.z.cᵃᵃᶜ) - gridParams.Hz)]
    
    ∂B∂z_total_Field = ZFaceField(grid)
    ∂b∂z_TWB_Field   = ZFaceField(grid)
@@ -33,34 +35,32 @@ function visualize_B_and_N²_vs_z(B_total, b_TWB, b_linear, grid, x_idx, y_idx,
    
    ∂B∂z_total_slice = no_offset_view(adapt(Array, ∂B∂z_total_Field)
                                     )[x_idx, y_idx, :]
-   ∂b∂z_TWB_slice   = no_offset_view(adapt(Array, ∂b∂z_TWB_Field)
-                                    )[x_idx, y_idx, 
-                                      (Hz + 1):(length(grid.z.cᵃᵃᶠ) - Hz)]
-
-   x      = no_offset_view(adapt(Array, grid.xᶜᵃᵃ))[x_idx]
-   y      = no_offset_view(adapt(Array, grid.yᵃᶜᵃ))[y_idx]
-   zC_int = no_offset_view(adapt(Array, grid.z.cᵃᵃᶜ)
-                          )[(Hz + 1):(length(grid.z.cᵃᵃᶜ) - Hz)]
+   ∂b∂z_TWB_slice = no_offset_view(adapt(Array, ∂b∂z_TWB_Field)
+                    )[x_idx, y_idx, 
+                      (gridParams.Hz + 1):(length(grid.z.cᵃᵃᶠ) - gridParams.Hz)]
+   
+   x      = xᶜInt(grid, gridParams)[x_idx]
+   y      = yᶜInt(grid, gridParams)[y_idx]
+   zC_int = zᶜInt(grid, gridParams)
+   zF_int = zᶠInt(grid, gridParams)
    zC_all = no_offset_view(adapt(Array, grid.z.cᵃᵃᶜ))
-   zF_int = no_offset_view(adapt(Array, grid.z.cᵃᵃᶠ)
-                          )[(Hz + 1):(length(grid.z.cᵃᵃᶠ) - Hz)]
    zF_all = no_offset_view(adapt(Array, grid.z.cᵃᵃᶠ))
    
    fig   = Figure(size = (1400, 700))
    ax_B  = Axis(fig[2, 1], xlabel = L"$B$ [m/s$^{2}$]", ylabel = L"$z$ [m]")
    ax_N2 = Axis(fig[2, 2], xlabel = L"$N^2$ [s$^{-2}$]", ylabel = L"$z$ [m]")
-   
+
    lines!(ax_B, B_total_slice, zC_all, label = "Total")
    scatter!(ax_B, B_total_slice, zC_all, label = "Total (at gridpoints)")
-   #lines!(ax_B, buoyancyDoubleTanh(zC_all, doubleTanhParams), zC_all, 
-   #       label = "From double-tanh function")
+   lines!(ax_B, BuoyancyDoubleTanh(zC_all, doubleTanhStratParams), zC_all, 
+          label = "From double-tanh function")
    lines!(ax_B, b_TWB_slice, zC_int, label = "Thermal-wind contribution")
    lines!(ax_B, gyreParams.N²_far .* zC_int, zC_int, label = "Linear term")
    
    lines!(ax_N2, ∂B∂z_total_slice, zF_all, label = "Total")
    scatter!(ax_N2, ∂B∂z_total_slice, zF_all, label = "Total (at gridpoints)")
-   #lines!(ax_N2, N²DoubleTanh(zF_all, doubleTanhParams), zF_all, 
-   #       label = "From double-tanh function")
+   lines!(ax_N2, N²DoubleTanh(zF_all, doubleTanhStratParams), zF_all, 
+          label = "From double-tanh function")
    lines!(ax_N2, ∂b∂z_TWB_slice, zF_int, label = "Thermal-wind contribution")
    lines!(ax_N2, gyreParams.N²_far .+ 0 * zF_int, zF_int, label = "Linear term")
 
@@ -77,24 +77,24 @@ end
 
 function visualize_B_and_Uφ_vs_r_and_z(datetime, grid, p::GridParams, B, Uφ)
    
-   @compute B_0  = Field(InterpolatedOperation(B, y = 0))
-   @compute Uφ_0 = Field(InterpolatedOperation(Uφ, y = 0))
+   @compute B_0  = InterpolatedOperation(B, y = 0)
+   @compute Uφ_0 = InterpolatedOperation(Uφ, y = 0)
    
-   fig   = Figure(size = (1400, 700))
+   fig   = Figure(size = (800, 400), figure_padding = (10, 50, 10, 10))
    ax_B  = Axis(fig[1, 1], xlabel = L"$r$ [km]", ylabel = L"$z$ [m]",
-                title = "Background buoyancy")
+                title = "Background buoyancy", tellwidth = false)
    ax_Uφ = Axis(fig[1, 2], xlabel = L"$r$ [km]", ylabel = L"$z$ [m]",
-                title = "Background azimuthal velocity")
+                title = "Background azimuthal velocity", tellwidth = false)
    
    hm_B  = heatmap!(ax_B, xᶜInt(grid, p), zᶜInt(grid, p), B_0,
                     colorrange = GetSymmetricRangeLims(B_0),
-                    colormap = Reverse(:RdBu_5))
+                    colormap = :viridis)
    hm_Uφ = heatmap!(ax_Uφ, xᶜInt(grid, p), zᶜInt(grid, p), Uφ_0,
                     colorrange = GetNonpositiveRangeLims(Uφ_0),
-                    colormap = :Blues)
+                    colormap = Reverse(:Blues))
             
-   Colorbar(fig[2, 1], hm_B, tickformat = "{:.1e}", label = L"m/s$^2$")
-   Colorbar(fig[2, 2], hm_Uφ, tickformat = "{:.1e}", label = L"m/s")
+   Colorbar(fig[2, 1], hm_B, tickformat = "{:.1e}", label = L"m/s$^2$", vertical = false)
+   Colorbar(fig[2, 2], hm_Uφ, tickformat = "{:.1e}", label = "m/s", vertical = false)
 
    mkpath("./Plots") #Make visualization directory if nonexistent
    save(joinpath("./Plots", "background_fields_$(datetime).png"), fig)
@@ -318,20 +318,8 @@ function visualize_PKE(datetime, grid, simParams::SimulationParams)
       PKE           = ds[:total_PKE][chron_idcs][2:end]
       PAPE_to_PKE   = ds[:total_PAPE_to_PKE][chron_idcs][2:end]
       BTI_transfer  = ds[:total_BTI_transfer][chron_idcs][2:end]
-      #BCI_transfer = ds[:total_BCI_transfer][chron_idcs][2:end]
-      bkgd_transfer = ds[:total_bkgd_transfer][chron_idcs][2:end]
-      
-      total_bkgd_xxx = ds[:total_bkgd_xxx][chron_idcs][2:end]
-      total_bkgd_xyx = ds[:total_bkgd_xyx][chron_idcs][2:end]
-      total_bkgd_xzx = ds[:total_bkgd_xzx][chron_idcs][2:end]
-      total_bkgd_yxy = ds[:total_bkgd_yxy][chron_idcs][2:end]
-      total_bkgd_yyy = ds[:total_bkgd_yyy][chron_idcs][2:end]
-      total_bkgd_yzy = ds[:total_bkgd_yzy][chron_idcs][2:end]
-      total_bkgd_yzy = ds[:total_bkgd_yzy][chron_idcs][2:end]
-      total_bkgd_zxz = ds[:total_bkgd_zxz][chron_idcs][2:end]
-      total_bkgd_zyz = ds[:total_bkgd_zyz][chron_idcs][2:end]
-      total_bkgd_zzz = ds[:total_bkgd_zzz][chron_idcs][2:end]
-   
+      BCI_transfer  = ds[:total_BCI_transfer][chron_idcs][2:end]
+
       ##################
       # Plot total PKE #
       ##################
@@ -366,20 +354,15 @@ function visualize_PKE(datetime, grid, simParams::SimulationParams)
              linewidth = 2)
       lines!(ax_budget, t[2:end], PAPE_to_PKE, label = "PAPE to PKE",
              color = :navy, linewidth = 2)
-      scatter!(ax_budget, t[2:end], BTI_transfer, label = "BTI transfer", 
-               color = :blue) #:hotpink)
-      #scatter!(ax_budget, t[2:end], BCI_transfer, label = "BCI transfer", 
-      #         color = :darkgreen)
-      #scatter!(ax_budget, t[3:end-1], 
-      #        (dt_PKE_total - PAPE_to_PKE[2:end-1] - BTI_transfer[2:end-1]
-      #         - BCI_transfer[2:end-1]), 
-      #       label = "Residual", color = :red)
-      lines!(ax_budget, t[2:end], bkgd_transfer,
-             label = "Total background transfer", color = :pink, linewidth = 2)
-      lines!(ax_budget, t[2:end], total_bkgd_xyx[1:end] + total_bkgd_xxx[1:end] + total_bkgd_yxy[1:end] + total_bkgd_yyy[1:end], label = "From horizontal shear", color = :pink, linestyle = :dash, linewidth = 2)
-      lines!(ax_budget, t[2:end], total_bkgd_xzx[1:end] + total_bkgd_yzy[1:end], label = "From vertical shear", color = :pink, linestyle = :dot, linewidth = 2)
-      lines!(ax_budget, t[3:end-1], (dt_PKE_total - PAPE_to_PKE[2:end-1] - bkgd_transfer[2:end-1]), label = "Residual", color = :red, linewidth = 2)
-   
+      lines!(ax_budget, t[2:end], BTI_transfer, label = "BTI transfer", 
+             color = :hotpink, linewidth = 2)
+      lines!(ax_budget, t[2:end], BCI_transfer, label = "BCI transfer", 
+             color = :darkgreen, linewidth = 2)
+      lines!(ax_budget, t[3:end-1], 
+             (dt_PKE_total - PAPE_to_PKE[2:end-1] - BTI_transfer[2:end-1]
+              - BCI_transfer[2:end-1]), 
+             label = "Residual", color = :red, linewidth = 2)
+
       fig_budget[2, 2] = Legend(fig_budget, ax_budget)
       fig_budget[1, 1] = Label(fig_budget, "Terms in PKE budget", fontsize = 24,
                                tellwidth = false)
@@ -395,19 +378,17 @@ function visualize_PKE(datetime, grid, simParams::SimulationParams)
                            title = L"$\frac{d}{dt} \iiint$ PKE $dV$")
       ax_sep_PAPE   = Axis(fig_separated[2, 2], title = L"$\iiint b' u_z'\, dV$")
       ax_sep_BTI    = Axis(fig_separated[3, 1]; xlabel = "Time [days]", 
-                           ylabel = L"[s$^{-1}$]", title = "Energy conversion due to background horizontal shear")
+                           ylabel = L"[s$^{-1}$]", 
+                           title = "Energy conversion due to background horizontal shear")
       ax_sep_BCI    = Axis(fig_separated[3, 2]; xlabel = "Time [days]", 
                            title = "Energy conversion due to background vertical shear")
    
       lines!(ax_sep_dt, t[3:end-1], dt_PKE_total, color = :yellowgreen,
              linewidth = 2)
       lines!(ax_sep_PAPE, t[2:end], PAPE_to_PKE, color = :navy, linewidth = 2)
-      #=scatter!(ax_sep_BTI, t[2:end], BTI_transfer, color = :hotpink, linewidth = 2)
-      scatter!(ax_sep_BCI, t[2:end], BCI_transfer, color = :darkgreen, linewidth = 2)
-      =#
-      lines!(ax_sep_BTI, t[2:end], total_bkgd_xyx[1:end], color = :hotpink, 
+      lines!(ax_sep_BTI, t[2:end], BTI_transfer, color = :hotpink,
              linewidth = 2)
-      lines!(ax_sep_BCI, t[2:end], total_bkgd_xzx[1:end], color = :darkgreen, 
+      lines!(ax_sep_BCI, t[2:end], BCI_transfer, color = :darkgreen,
              linewidth = 2)
    
       fig_separated[1, 1:2] = Label(fig_separated, 
@@ -1040,7 +1021,7 @@ function plot_rzMean_φDFT_perturbs_timeseries(datetime, grid,
    
    Lr, Nr, Nφ = gridParams.Lr, visParams.Nr, visParams.Nφ
    
-   rCoordsCylGrid, φCoordsCylGrid = construct_uniform_polar_grid(Lr, Nr, Nφ)
+   rCoordsCylGrid, φCoordsCylGrid = ConstructUniformPolarGrid(Lr, Nr, Nφ)
    
    xᶜ, xᶠ = xᶜInt(grid, gridParams), xᶠInt(grid, gridParams)
    yᶜ, yᶠ = yᶜInt(grid, gridParams), yᶠInt(grid, gridParams)
@@ -1055,7 +1036,7 @@ function plot_rzMean_φDFT_perturbs_timeseries(datetime, grid,
    uz′_φFFT = Array{Float64}(undef, Nt, length(kφs))
    
    for n in 1:t_idx_skip:Nt
-   
+
       b′_φFFT[n, :]  = compute_φFFT_of_sim_Field(b_TS[n] - B, xᶜ, yᶜ, zᶜ,
                                      gridParams, Nr, Nφ;
                                      rCoordsCylGrid = rCoordsCylGrid,
@@ -1150,17 +1131,25 @@ function plot_rzMean_φDFT_perturbs_timeseries(datetime, grid,
                              title = L"Growth rates of azimuthal Fourier components of $u_y'$")
    ax_uz′_mode_growth = Axis(fig_mode_growth[2, 2]; xlabel = L"$t$ [days]",
                              title = L"Growth rates of azimuthal Fourier components of $u_z'$")
-                       
+   
+   linestyles = [:dash, :dot, :solid]
+   
+   cmap = cgrad(colorschemes[:seaborn_bright6], 6, categorical = true)
+   
    for kφ_idx in 1:length(kφs)
       lines!(ax_b′_mode_moduli, times, b′_φFFT[:, kφ_idx],
-             label = L"$k_{\phi} =$ %$(round(kφs[kφ_idx]))", linewidth = 2,
-             color = kφ_idx, colorrange = length(kφs), colormap = :tab20)
-      lines!(ax_ux′_mode_moduli, times, ux′_φFFT[:, kφ_idx], linewidth = 2,
-             color = kφ_idx, colorrange = length(kφs), colormap = :tab20)
-      lines!(ax_uy′_mode_moduli, times, uy′_φFFT[:, kφ_idx], linewidth = 2,
-             color = kφ_idx, colorrange = length(kφs), colormap = :tab20)
-      lines!(ax_uz′_mode_moduli, times, uz′_φFFT[:, kφ_idx], linewidth = 2,
-             color = kφ_idx, colorrange = length(kφs), colormap = :tab20)
+             label = L"$k_{\phi} =$ %$(round(kφs[kφ_idx]))",
+             color = cmap.colors[floor((kφ_idx - 1) / 3) / 5],
+             linestyle = linestyles[1 + mod(kφ_idx, 3)])
+      lines!(ax_ux′_mode_moduli, times, ux′_φFFT[:, kφ_idx],
+             color = cmap.colors[floor((kφ_idx - 1) / 3) / 5],
+             linestyle = linestyles[1 + mod(kφ_idx, 3)])
+      lines!(ax_uy′_mode_moduli, times, uy′_φFFT[:, kφ_idx],
+             color = cmap.colors[floor((kφ_idx - 1) / 3) / 5],
+             linestyle = linestyles[1 + mod(kφ_idx, 3)])
+      lines!(ax_uz′_mode_moduli, times, uz′_φFFT[:, kφ_idx],
+             color = cmap.colors[floor((kφ_idx - 1) / 3) / 5],
+             linestyle = linestyles[1 + mod(kφ_idx, 3)])
    
       times_growth, b′_φFFT_growth_rate = empirical_growth_rate(times, b′_φFFT[:, kφ_idx])
       ux′_φFFT_growth_rate = empirical_growth_rate(times, ux′_φFFT[:, kφ_idx])[2]
@@ -1168,17 +1157,18 @@ function plot_rzMean_φDFT_perturbs_timeseries(datetime, grid,
       uz′_φFFT_growth_rate = empirical_growth_rate(times, uz′_φFFT[:, kφ_idx])[2]
    
       lines!(ax_b′_mode_growth, times_growth, b′_φFFT_growth_rate,
-             label = L"$k_{\phi} =$ %$(round(kφs[kφ_idx]))", linewidth = 2,
-             color = kφ_idx, colorrange = length(kφs), colormap = :tab20)
+             label = L"$k_{\phi} =$ %$(round(kφs[kφ_idx]))",
+             color = cmap.colors[floor((kφ_idx - 1) / 3) / 5],
+             linestyle = linestyles[1 + mod(kφ_idx, 3)])
       lines!(ax_ux′_mode_growth, times_growth, ux′_φFFT_growth_rate,
-             linewidth = 2, color = kφ_idx, colorrange = length(kφs), 
-             colormap = :tab20)
+             color = cmap.colors[floor((kφ_idx - 1) / 3) / 5],
+             linestyle = linestyles[1 + mod(kφ_idx, 3)])
       lines!(ax_uy′_mode_growth, times_growth, uy′_φFFT_growth_rate, 
-             linewidth = 2, color = kφ_idx, colorrange = length(kφs),
-             colormap = :tab20)
+             color = cmap.colors[floor((kφ_idx - 1) / 3) / 5],
+             linestyle = linestyles[1 + mod(kφ_idx, 3)])
       lines!(ax_uz′_mode_growth, times_growth, uz′_φFFT_growth_rate,
-             linewidth = 2, color = kφ_idx, colorrange = length(kφs),
-             colormap = :tab20)
+             color = cmap.colors[floor((kφ_idx - 1) / 3) / 5],
+             linestyle = linestyles[1 + mod(kφ_idx, 3)])
    end
    
    fig_mode_moduli[:, 3] = Legend(fig_mode_moduli, ax_b′_mode_moduli)
