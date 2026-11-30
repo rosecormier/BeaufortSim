@@ -143,7 +143,7 @@ end
 
 function plot_frame_heatmaps_b_ur_uφ_uz(ax_b, ax_ur, ax_uφ, ax_uz, dictFields,
                                         axis1, axis2_zC, axis2_zF, colorranges,
-                                        colormap; fixed_colorbar = false)
+                                        colormaps; fixed_colorbar = false)
                                         
    if fixed_colorbar #Default to symmetric colorranges based on limits of data
       
@@ -155,24 +155,24 @@ function plot_frame_heatmaps_b_ur_uφ_uz(ax_b, ax_ur, ax_uφ, ax_uz, dictFields,
       end
       
       hm_b  = heatmap!(ax_b, axis1, axis2_zC, dictFields["b"], 
-                       colorrange = colorranges["b"], colormap = colormap)
+                       colorrange = colorranges["b"], colormap = colormaps["b"])
       hm_ur = heatmap!(ax_ur, axis1, axis2_zC, dictFields["ur"],
-                       colorrange = colorranges["ur"], colormap = colormap)
+                       colorrange = colorranges["ur"], colormap = colormap["u"])
       hm_uφ = heatmap!(ax_uφ, axis1, axis2_zC, dictFields["uφ"],
-                       colorrange = colorranges["uφ"], colormap = colormap)
+                       colorrange = colorranges["uφ"], colormap = colormap["u"])
       hm_uz = heatmap!(ax_uz, axis1, axis2_zF, dictFields["uz"],
-                       colorrange = colorranges["uz"], colormap = colormap)
+                       colorrange = colorranges["uz"], colormap = colormap["u"])
 
    elseif !fixed_colorbar #Colorbar adjusts on every frame
       
       hm_b  = heatmap!(ax_b, axis1, axis2_zC, adapt(Array, dictFields["b"]),
-                       colormap = colormap)
+                       colormap = colormaps["b"])
       hm_ur = heatmap!(ax_ur, axis1, axis2_zC, dictFields["ur"],
-                       colormap = colormap)
+                       colormap = colormaps["u"])
       hm_uφ = heatmap!(ax_uφ, axis1, axis2_zC, dictFields["uφ"],
-                       colormap = colormap)
+                       colormap = colormaps["u"])
       hm_uz = heatmap!(ax_uz, axis1, axis2_zF, dictFields["uz"],
-                       colormap = colormap)
+                       colormap = colormaps["u"])
    end
 
    return hm_b, hm_ur, hm_uφ, hm_uz
@@ -186,7 +186,9 @@ function plot_fig_heatmaps_b_ur_uφ_uz(dictFields, axis1, axis2_zC, axis2_zF,
                                                    "uφ" => L"$u_{\phi}$", 
                                                    "uz" => L"$u_z$"), 
                                   colorranges = Dict(), fixed_colorbar = false,
-                                  colormap = Reverse(:RdBu_5))
+                                  colormaps = Dict("b" => :viridis,
+                                                   "u" => Reverse(:RdBu_5))
+                                     )
    #=
    Given arrays of data for fields b, ur, uφ, uz, plot heatmaps of all 4
     variables, on the slice defined by "nearest" and "ax_kwargs", together in a
@@ -198,7 +200,7 @@ function plot_fig_heatmaps_b_ur_uφ_uz(dictFields, axis1, axis2_zC, axis2_zF,
    
    hm_b, hm_ur, hm_uφ, hm_uz = plot_frame_heatmaps_b_ur_uφ_uz(ax_b, ax_ur, 
                                      ax_uφ, ax_uz, dictFields, axis1, axis2_zC,
-                                     axis2_zF, colorranges, colormap;
+                                     axis2_zF, colorranges, colormaps;
                                      fixed_colorbar = false)
                     
    Colorbar(fig[2, 2], hm_b, tickformat = "{:.1e}", label = "m/s²")
@@ -218,13 +220,16 @@ function set_up_anim_heatmaps_b_ur_uφ_uz(dictFields, axis1, axis2_zC, axis2_zF,
                                                    "uφ" => L"$u_{\phi}$", 
                                                    "uz" => L"$u_z$"),
                                   colorranges = Dict(), fixed_colorbar = false,
-                                  colormap = Reverse(:RdBu_5))
+                                  colormaps = Dict("b" => :viridis,
+                                                   "u" => Reverse(:RdBu_5))
+                                        )
    
    fig, ax_b, ax_ur, ax_uφ, ax_uz = set_up_fig_heatmaps_b_ur_uφ_uz(ax_kwargs,
                                                                    ax_titles)
 
    hm_b, hm_ur, hm_uφ, hm_uz = plot_frame_heatmaps_b_ur_uφ_uz(ax_b, ax_ur, 
-     ax_uφ, ax_uz, dictFields, axis1, axis2_zC, axis2_zF, colorranges, colormap;
+     ax_uφ, ax_uz, dictFields, axis1, axis2_zC, axis2_zF, colorranges,
+     colormaps;
      fixed_colorbar = fixed_colorbar)
 
    Colorbar(fig[2, 2], hm_b, tickformat = "{:.1e}", label = "m/s²")
@@ -246,7 +251,7 @@ function set_up_fig_heatmaps_b_ζ(ax_kwargs, ax_titles)
 end
 
 function plot_frame_heatmaps_b_ζ(ax_b, ax_ζ, dictFields, axis1, axis2,
-                                 colorranges, colormap; fixed_colorbar = false)
+                                 colorranges, colormaps; fixed_colorbar = false)
                                  
    if fixed_colorbar #Default to symmetric colorranges based on limits of data
    
@@ -258,14 +263,16 @@ function plot_frame_heatmaps_b_ζ(ax_b, ax_ζ, dictFields, axis1, axis2,
       end
       
       hm_b = heatmap!(ax_b, axis1, axis2, dictFields["b"],
-                      colorrange = colorranges["b"], colormap = colormap)
+                      colorrange = colorranges["b"], colormap = colormaps["b"])
       hm_ζ = heatmap!(ax_ζ, axis1, axis2, dictFields["ζ"],
-                      colorrange = colorranges["ζ"], colormap = colormap)
+                      colorrange = colorranges["ζ"], colormap = colormaps["ζ"])
                    
    elseif !fixed_colorbar #Colorbar adjusts on every frame
 
-      hm_b = heatmap!(ax_b, axis1, axis2, dictFields["b"], colormap = colormap)
-      hm_ζ = heatmap!(ax_ζ, axis1, axis2, dictFields["ζ"], colormap = colormap)
+      hm_b = heatmap!(ax_b, axis1, axis2, dictFields["b"],
+                      colormap = colormaps["b"])
+      hm_ζ = heatmap!(ax_ζ, axis1, axis2, dictFields["ζ"],
+                      colormap = colormaps["ζ"])
    end
 
    return hm_b, hm_ζ
@@ -277,7 +284,9 @@ function plot_fig_heatmaps_b_ζ(dictFields, axis1,
                                ax_titles = Dict("b" => L"$b$", 
                                                 "ζ" => L"$\zeta$"), 
                                colorranges = Dict(), 
-                               colormap = Reverse(:RdBu_5))
+                               colormaps = Dict("b" => :viridis,
+                                                "ζ" => Reverse(:RdBu_5))
+                              )
    #=
    Given arrays of data for fields b and ζ, plot heatmaps of both variables, on
     the slice defined by "nearest" and "ax_kwargs", together in a single figure.
@@ -286,7 +295,7 @@ function plot_fig_heatmaps_b_ζ(dictFields, axis1,
    fig, ax_b, ax_ζ = set_up_fig_heatmaps_b_ζ(ax_kwargs, ax_titles)
    
    hm_b, hm_ζ = plot_frame_heatmaps_b_ζ(ax_b, ax_ζ, dictFields, axis1, axis2,
-                                        colorranges, colormap)
+                                        colorranges, colormaps)
                     
    Colorbar(fig[2, 2], hm_b, tickformat = "{:.1e}", label = "m/s²")
    Colorbar(fig[2, 4], hm_ζ, tickformat = "{:.1e}", label = "1/s")
@@ -301,13 +310,15 @@ function set_up_anim_heatmaps_b_ζ(dictFields, axis1, axis2,
                                   ax_titles = Dict("b" => L"$b$", 
                                                    "ζ" => L"$\zeta$"),
                                   colorranges = Dict(), fixed_colorbar = false,
-                                  colormap = Reverse(:RdBu_5))
+                                  colormaps = Dict("b" => :viridis,
+                                                   "ζ" => Reverse(:RdBu_5))
+                                 )
    
    fig, ax_b, ax_ζ = set_up_fig_heatmaps_b_ζ(ax_kwargs, ax_titles)
                                   
    hm_b, hm_ζ = plot_frame_heatmaps_b_ζ(ax_b, ax_ζ, dictFields, axis1, axis2,
-     colorranges, colormap; fixed_colorbar = fixed_colorbar)
-                    
+     colorranges, colormaps; fixed_colorbar = fixed_colorbar)
+
    Colorbar(fig[2, 2], hm_b, tickformat = "{:.1e}", label = "m/s²")
    Colorbar(fig[2, 4], hm_ζ, tickformat = "{:.1e}", label = "1/s")
    
