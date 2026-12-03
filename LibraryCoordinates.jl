@@ -1,5 +1,3 @@
-include("Parameters.jl")
-
 using CSV, Oceananigans
 using Oceananigans.AbstractOperations, Oceananigans.Fields
 using OffsetArrays: no_offset_view
@@ -9,12 +7,12 @@ using Tables
 # FUNCTIONS TO ACCESS INTERIOR OCEANANIGANS-GRID COORDINATES #
 ##############################################################
 
-@inline xᶜInt(grid, p::GridParams) = no_offset_view(adapt(Array, grid.xᶜᵃᵃ))[(p.Hx + 1):(end - p.Hx)]
-@inline xᶠInt(grid, p::GridParams) = no_offset_view(adapt(Array, grid.xᶠᵃᵃ))[(p.Hx + 1):(end - p.Hx)]
-@inline yᶜInt(grid, p::GridParams) = no_offset_view(adapt(Array, grid.yᵃᶜᵃ))[(p.Hy + 1):(end - p.Hy)]
-@inline yᶠInt(grid, p::GridParams) = no_offset_view(adapt(Array, grid.yᵃᶠᵃ))[(p.Hy + 1):(end - p.Hy)]
-@inline zᶜInt(grid, p::GridParams) = no_offset_view(adapt(Array, grid.z.cᵃᵃᶜ))[(p.Hz + 1):(end - p.Hz)]
-@inline zᶠInt(grid, p::GridParams) = no_offset_view(adapt(Array, grid.z.cᵃᵃᶠ))[(p.Hz + 1):(end - p.Hz)]
+@inline xᶜInt(g, p::GridParams) = no_offset_view(adapt(Array, g.xᶜᵃᵃ))[(p.Hx + 1):(end - p.Hx)]
+@inline xᶠInt(g, p::GridParams) = no_offset_view(adapt(Array, g.xᶠᵃᵃ))[(p.Hx + 1):(end - p.Hx)]
+@inline yᶜInt(g, p::GridParams) = no_offset_view(adapt(Array, g.yᵃᶜᵃ))[(p.Hy + 1):(end - p.Hy)]
+@inline yᶠInt(g, p::GridParams) = no_offset_view(adapt(Array, g.yᵃᶠᵃ))[(p.Hy + 1):(end - p.Hy)]
+@inline zᶜInt(g, p::GridParams) = no_offset_view(adapt(Array, g.z.cᵃᵃᶜ))[(p.Hz + 1):(end - p.Hz)]
+@inline zᶠInt(g, p::GridParams) = no_offset_view(adapt(Array, g.z.cᵃᵃᶠ))[(p.Hz + 1):(end - p.Hz)]
 
 ##############################################
 # FUNCTIONS TO BUILD/SAVE OCEANANIGANS GRIDS #
@@ -26,7 +24,7 @@ function ChebyshevSpacedFaces(i, ξ_min, Nξ; ξ_max = 0.0, ξ0 = 0.0)
    
    π_shift = asin(1 + (ξ0 / Lξ))
 
-   N_below_ξ0 = ((Nξ + 1) * π) / (2 * (π - π_shift)) 
+   N_below_ξ0 = ((Nξ + 1) * π) / (2 * (π - π_shift))
 
    if i == 1
       i_face = ξ_min
@@ -39,13 +37,13 @@ function ChebyshevSpacedFaces(i, ξ_min, Nξ; ξ_max = 0.0, ξ0 = 0.0)
    return i_face
 end
 
-function BuildCustom_zGrid(z_grid_type, Lz, Nz) 
+function BuildCustom_zGrid(p::GridParams) 
 
-   custom_z_grids = Dict(:uniform => (-Lz, 0),
-                         :chebyshev => k -> ChebyshevSpacedFaces(k, -Lz, Nz + 1)
+   custom_z_grids = Dict(:uniform => (-(p.Lz), 0),
+                         :chebyshev => k -> ChebyshevSpacedFaces(k, -(p.Lz), p.Nz + 1)
                         )
    
-   return custom_z_grids[z_grid_type]
+   return custom_z_grids[p.z_grid_type]
 end
 
 function BuildOceananigansRectilinearGrid(p::GridParams)
@@ -58,19 +56,19 @@ function BuildOceananigansRectilinearGrid(p::GridParams)
                           size = (p.Nx, p.Ny, p.Nz), 
                           x = (-p.Lr, p.Lr), 
                           y = (-p.Lr, p.Lr), 
-                          z = BuildCustom_zGrid(p.z_grid_type, p.Lz, p.Nz),
+                          z = BuildCustom_zGrid(p),
                           halo = (p.Hx, p.Hy, p.Hz)
                          )
 end
 
-function save_zC_values(z_grid, grid)
+function save_zC_values(p::GridParams, grid)
    #=
    Save zC values to a csv file, if non-existent for this grid (Chebyshev only).
    =#
    
-   if z_grid == "chebyshev"
+   if p.z_grid_type == :chebyshev
    
-      gridfilepath = joinpath("./Logs", "grid_Nz$(grid.Nz).csv") 
+      gridfilepath = joinpath("./Logs", "grid_Nz$(p.Nz).csv") 
 
       if !isfile(gridfilepath)
          mkpath(dirname(gridfilepath)) #Make required path
@@ -84,17 +82,17 @@ end
 # FUNCTIONS TO CONVERT BETWEEN CYLINDRICAL AND CARTESIAN COORDINATES #
 ######################################################################
 
-@inline r_cc_2D(i, j, grid) = @inbounds sqrt((grid.xᶜᵃᵃ[i])^2 + (grid.yᵃᶜᵃ[j])^2)
+@inline r_cc_2D(i, j, g) = @inbounds sqrt((g.xᶜᵃᵃ[i])^2 + (g.yᵃᶜᵃ[j])^2)
 
-@inline r_cca(i, j, k, grid) = @inbounds sqrt((grid.xᶜᵃᵃ[i])^2 + (grid.yᵃᶜᵃ[j])^2)
-@inline r_cfa(i, j, k, grid) = @inbounds sqrt((grid.xᶜᵃᵃ[i])^2 + (grid.yᵃᶠᵃ[j])^2)
-@inline r_fca(i, j, k, grid) = @inbounds sqrt((grid.xᶠᵃᵃ[i])^2 + (grid.yᵃᶜᵃ[j])^2)
-@inline r_ffa(i, j, k, grid) = @inbounds sqrt((grid.xᶠᵃᵃ[i])^2 + (grid.yᵃᶠᵃ[j])^2)
+@inline r_cca(i, j, k, g) = @inbounds sqrt((g.xᶜᵃᵃ[i])^2 + (g.yᵃᶜᵃ[j])^2)
+@inline r_cfa(i, j, k, g) = @inbounds sqrt((g.xᶜᵃᵃ[i])^2 + (g.yᵃᶠᵃ[j])^2)
+@inline r_fca(i, j, k, g) = @inbounds sqrt((g.xᶠᵃᵃ[i])^2 + (g.yᵃᶜᵃ[j])^2)
+@inline r_ffa(i, j, k, g) = @inbounds sqrt((g.xᶠᵃᵃ[i])^2 + (g.yᵃᶠᵃ[j])^2)
 
-@inline φ_cca(i, j, k, grid) = @inbounds atan(grid.yᵃᶜᵃ[j], grid.xᶜᵃᵃ[i])
-@inline φ_cfa(i, j, k, grid) = @inbounds atan(grid.yᵃᶠᵃ[j], grid.xᶜᵃᵃ[i])
-@inline φ_fca(i, j, k, grid) = @inbounds atan(grid.yᵃᶜᵃ[j], grid.xᶠᵃᵃ[i])
-@inline φ_ffa(i, j, k, grid) = @inbounds atan(grid.yᵃᶠᵃ[j], grid.xᶠᵃᵃ[i])
+@inline φ_cca(i, j, k, g) = @inbounds atan(g.yᵃᶜᵃ[j], g.xᶜᵃᵃ[i])
+@inline φ_cfa(i, j, k, g) = @inbounds atan(g.yᵃᶠᵃ[j], g.xᶜᵃᵃ[i])
+@inline φ_fca(i, j, k, g) = @inbounds atan(g.yᵃᶜᵃ[j], g.xᶠᵃᵃ[i])
+@inline φ_ffa(i, j, k, g) = @inbounds atan(g.yᵃᶠᵃ[j], g.xᶠᵃᵃ[i])
 
 function ComputeCartesianCoords(r, φ, z)
    #=
@@ -115,5 +113,11 @@ function ComputeCartesianCoords(r, φ, z)
 end
 
 #r- and φ-components of a vector given in (x, y)-coordinates
-@inline vector_r_component_ccc(i, j, k, g, ux, uy) = @inbounds ℑxᶜᵃᵃ(i, j, k, g, ux) * cos(φ_cca(i, j, k, g)) + ℑyᵃᶜᵃ(i, j, k, g, uy) * sin(φ_cca(i, j, k, g))
-@inline vector_φ_component_ccc(i, j, k, g, ux, uy) = @inbounds ℑyᵃᶜᵃ(i, j, k, g, uy) * cos(φ_cca(i, j, k, g)) - ℑxᶜᵃᵃ(i, j, k, g, ux) * sin(φ_cca(i, j, k, g))
+@inline vector_r_component_ccc(i, j, k, g, ux, uy) = @inbounds (
+                               ℑxᶜᵃᵃ(i, j, k, g, ux) * cos(φ_cca(i, j, k, g)) 
+                                + ℑyᵃᶜᵃ(i, j, k, g, uy) * sin(φ_cca(i, j, k, g))
+                                                               )
+@inline vector_φ_component_ccc(i, j, k, g, ux, uy) = @inbounds (
+                               ℑyᵃᶜᵃ(i, j, k, g, uy) * cos(φ_cca(i, j, k, g)) 
+                                - ℑxᶜᵃᵃ(i, j, k, g, ux) * sin(φ_cca(i, j, k, g))
+                                                               )

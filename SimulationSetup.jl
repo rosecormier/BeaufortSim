@@ -1,10 +1,7 @@
-include("LibraryCoordinates.jl")
 include("LibraryEnergetics.jl")
 include("LibraryOptionalSimOutputs.jl")
-include("Parameters.jl")
 
-using Oceananigans
-using Oceananigans.Units
+using Oceananigans, Printf
 
 function Progress(s::Simulation, modelParams::ModelParams)
 
@@ -139,6 +136,13 @@ function EnergyDiagnosticOutputs(s::Simulation,
                                   total_KE_production = total_KE_production(s, modelParams),
                                   total_PE            = total_PE(s),
                                   total_gravity_work  = total_gravity_work(s, GravitationalAcceleration)
+                                 )
+                                )
+   end
+   if simParams.save_TKE_full_domain_budget_terms
+      energy_diagnostics = merge(energy_diagnostics,
+                                 (total_TKE_production = TotalTKEProduction(s),
+                                  total_BC_conv_to_TKE = TotalBaroclinicTKEConversion(s)
                                  )
                                 )
    end
