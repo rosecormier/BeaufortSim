@@ -1,89 +1,78 @@
-include("LibraryVisualization.jl")
+using CairoMakie
+using Oceananigans.AbstractOperations, Oceananigans.Operators 
+using OffsetArrays
 
-using Adapt, CairoMakie
-using Oceananigans.AbstractOperations
-using Oceananigans.Fields
-using Oceananigans.Operators 
-using OffsetArrays, Printf
+@inline ζa_ffc(i, j, k, g, f, u, v) = @inbounds f + ζ₃ᶠᶠᶜ(i, j, k, g, u, v)
 
-@inline ζz_abs_ffc(i, j, k, g, f, u, v) = @inbounds f + ζ₃ᶠᶠᶜ(i, j, k, g, u, v)
-
-function check_inertial_stability(model, f; 
-		                              plot_ζz_abs = false, 
-                                  gridParams = nothing,
-                                  x_idx = nothing, 
-			                            y_idx = nothing, 
-                                  z_idx = nothing)
+function CheckInertialStability(model, gridParams::GridParams,
+                                gyreParams::GyreParams, visParams::VisParams;
+                                x_idx = nothing, 
+			                          y_idx = nothing, 
+                                z_idx = nothing)
   
    grid    = model.grid
    u, v, w = model.velocities
    
-   @compute ζz_abs = Field(KernelFunctionOperation{Face, Face, Center}(ζz_abs_ffc, grid, f, u, v))
+   @compute ζa = Field(KernelFunctionOperation{Face, Face, Center}(ζa_ffc, grid, gyreParams.f, u, v))
 
-   if any(z -> z < 0, ζz_abs)
+   if any(z -> z < 0, ζa)
       print("Warning: system is inertially unstable.\n")
    end
 
-   if plot_ζz_abs
-      Hx, Hy, Hz = gridParams.Hx, gridParams.Hy, gridParams.Hz
-
+   if visParams.vis_initial_ζ_2D
+   
       mkpath("./Plots") #Make visualization directory if nonexistent
       
       #Convert spatial coords to km for readability
-      x = no_offset_view(adapt(Array, grid.xᶠᵃᵃ)
-                        )[(Hx + 1):(length(grid.xᶠᵃᵃ) - Hx)] ./ 1000
-      y = no_offset_view(adapt(Array, grid.yᵃᶠᵃ)
-                        )[(Hy + 1):(length(grid.yᵃᶠᵃ) - Hy)] ./ 1000
-      z = no_offset_view(adapt(Array, grid.z.cᵃᵃᶜ)
-                        )[(Hz + 1):(length(grid.z.cᵃᵃᶜ) - Hz)] ./ 1000
+      x = xᶜInt(model.grid, gridParams) ./ 1000
+      y = yᶜInt(model.grid, gridParams) ./ 1000
+      z = zᶠInt(model.grid, gridParams) ./ 1000
 
       if !isnothing(x_idx)
 
-         ζz_abs_slice = interior(ζz_abs)[x_idx, :, :]
+         ζa_slice = interior(ζa)[x_idx, :, :]
 
-         nearest, axis_kwargs = get_2D_spatial_axis_kwargs("x", x_idx, x)
+         nearest, axis_kwargs = Get2DSpatialAxisKwargs("x", x_idx, x)
 
          h_dim, v_dim, const_dim, units = y, z, "x", "km"
 
       elseif !isnothing(y_idx)
 
-         ζz_abs_slice = interior(ζz_abs)[:, y_idx, :]
+         ζa_slice = interior(ζa)[:, y_idx, :]
 
-         nearest, axis_kwargs = get_2D_spatial_axis_kwargs("y", y_idx, y)
+         nearest, axis_kwargs = Get2DSpatialAxisKwargs("y", y_idx, y)
 
          h_dim, v_dim, const_dim, units = x, z, "y", "km"
 
       elseif !isnothing(z_idx)
 
-         ζz_abs_slice = interior(ζz_abs)[:, :, z_idx]
+         ζa_slice = interior(ζa)[:, :, z_idx]
 
-         nearest, axis_kwargs = get_2D_spatial_axis_kwargs("z", z_idx, z)
+         nearest, axis_kwargs = Get2DSpatialAxisKwargs("z", z_idx, z)
 
          h_dim, v_dim, const_dim, units = x, y, "z", "m"
       end
 
       fig = Figure(size = (500, 400))
       ax  = Axis(fig[2, 1]; axis_kwargs...)
-      hm  = heatmap!(ax, h_dim, v_dim, ζz_abs_slice,
-	                   colorrange = get_symm_range_lims(ζz_abs_slice), colormap = :balance)
+      hm  = heatmap!(ax, h_dim, v_dim, ζa_slice,
+                     colormap = visParams.colormaps["ζa"])
 
       Colorbar(fig[2, 2], hm, tickformat = "{:.1e}", label = "1/s")
-
-      title = @sprintf("Absolute vorticity at %s = %i %s; t = 0.0 days",
-                       const_dim, nearest, units)
-
-      fig[1, 1:2] = Label(fig, title, fontsize = 18, tellwidth = false)
+      
+      fig[1, 1:2] = Label(fig, 
+                          "Absolute vorticity at $(const_dim) = $(nearest) $(units); t = 0.0 days",
+                          fontsize = 18, tellwidth = false)
 
       save(joinpath("./Plots", "zeta_abs_$(const_dim)$(nearest)_t0.png"), fig)
    end
 end
 
-function check_gravitational_stability(model; 
-                                       plot_∂b∂z = false,
-		                                   x_idx = nothing, 
-                                       y_idx = nothing, 
-                                       z_idx = nothing,
-                                       Hx = 3, Hy = 3, Hz = 3)
+function CheckGravitationalStability(model, gridParams::GridParams,
+                                     visParams::VisParams;
+		                                 x_idx = nothing,
+                                     y_idx = nothing,
+                                     z_idx = nothing)
    
    grid = model.grid
    b    = model.tracers.b
@@ -94,24 +83,20 @@ function check_gravitational_stability(model;
       print("Warning: system is gravitationally unstable.\n")
    end
    
-   if plot_∂b∂z
+   if visParams.vis_initial_∂b∂z_2D #Currently can only be done on CPU
 
       mkpath("./Plots") #Make visualization directory if nonexistent
 
       #Load interior spatial coords; convert them to km for readability
-      x = no_offset_view(adapt(Array, grid.xᶜᵃᵃ)
-                        )[(Hx + 1):(length(grid.xᶜᵃᵃ) - Hx)] ./ 1000
-      y = no_offset_view(adapt(Array, grid.yᵃᶜᵃ)
-                        )[(Hy + 1):(length(grid.yᵃᶜᵃ) - Hy)] ./ 1000
-      z = no_offset_view(adapt(Array, grid.z.cᵃᵃᶠ)
-                        )[(Hz + 1):(length(grid.z.cᵃᵃᶠ) - Hz)] ./ 1000
+      x = xᶜInt(model.grid, gridParams) ./ 1000
+      y = yᶜInt(model.grid, gridParams) ./ 1000
+      z = zᶠInt(model.grid, gridParams) ./ 1000
       
       if !isnothing(x_idx)
 
          ∂b∂z_slice = interior(∂b∂z)[x_idx, :, :]
          
-         nearest, axis_kwargs = get_2D_spatial_axis_kwargs(x, y, z, "x";
-                                                           x_idx = x_idx)
+         nearest, axis_kwargs = Get2DSpatialAxisKwargs("x", x_idx, x)
 
          h_dim, v_dim, const_dim, units = y, z, "x", "km"
 
@@ -119,8 +104,7 @@ function check_gravitational_stability(model;
 
          ∂b∂z_slice = interior(∂b∂z)[:, y_idx, :]
 
-         nearest, axis_kwargs = get_2D_spatial_axis_kwargs(x, y, z, "y";
-                                                           y_idx = y_idx)
+         nearest, axis_kwargs = Get2DSpatialAxisKwargs("y", y_idx, y)
 
          h_dim, v_dim, const_dim, units = x, z, "y", "km"
 
@@ -128,8 +112,7 @@ function check_gravitational_stability(model;
 
          ∂b∂z_slice = interior(∂b∂z)[:, :, z_idx]
 
-         nearest, axis_kwargs = get_2D_spatial_axis_kwargs(x, y, z, "z";
-                                                           z_idx = z_idx)
+         nearest, axis_kwargs = Get2DSpatialAxisKwargs("z", z_idx, z)
 
          h_dim, v_dim, const_dim, units = x, y, "z", "m"
       end
@@ -137,15 +120,11 @@ function check_gravitational_stability(model;
       fig = Figure(size = (500, 400))
       ax  = Axis(fig[2, 1]; axis_kwargs...)
       hm  = heatmap!(ax, h_dim, v_dim, ∂b∂z_slice,
-                     colorrange = get_symm_range_lims(∂b∂z_slice), 
-                     colormap = :balance)
+                     colormap = visParams.colormaps["b"])
 
       Colorbar(fig[2, 2], hm, tickformat = "{:.1e}", label = "1/s²")
 
-      title = @sprintf("∂b/∂z at %s = %i %s; t = 0.0 days",
-                       const_dim, nearest, units)
-
-      fig[1, 1:2] = Label(fig, title, fontsize = 18, tellwidth = false)
+      fig[1, 1:2] = Label(fig, "∂b/∂z at $(const_dim) = $(nearest) $(units); t = 0.0 days", fontsize = 18, tellwidth = false)
 
       save(joinpath("./Plots", "dbdz_$(const_dim)$(nearest)_t0.png"), fig)
    end
