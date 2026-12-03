@@ -11,9 +11,9 @@ const EarthRotationRate         = 7.2921e-5 * (second^(-1))
    topology::Tuple = (Bounded, Bounded, Bounded)
    
    #Numbers of gridpoints
-   Nx::Int64 = 52
-   Ny::Int64 = 52
-   Nz::Int64 = 10
+   Nx::Int64 = 512
+   Ny::Int64 = 512
+   Nz::Int64 = 100
    
    #Halo sizes
    Hx::Int64 = 3
@@ -49,6 +49,7 @@ end
 end
 
 @kwdef struct PerturbationParams
+
    #Maximum relative amplitude of initial streamfunction perturbation
    max_ψ′::Float64 = 1e-4
    
@@ -56,7 +57,7 @@ end
    
    sum_of_modes_perturbation::Bool = true
    
-   number_of_initial_modes::Int64 = 2
+   number_of_initial_modes::Int64 = 10
 end
 
 @kwdef struct DoubleTanhStratParams
@@ -70,7 +71,7 @@ end
    z_s::Float64     = -40 * meter
    C_s::Float64     = 15 * meter
    A_d::Float64     = 1.05 * meter^(-3)
-   z_d::Float64     = -200 * meter
+   z_d::Float64     = -240 * meter
    C_d::Float64     = 60 * meter
 end
 
@@ -86,6 +87,7 @@ end
    save_PKE_gyre_budget_terms::Bool                   = false
    save_individual_Cartesian_bkgd_energy_to_PKE_terms = false
    save_total_ME_budgets_terms::Bool                  = false
+   save_TKE_full_domain_budget_terms::Bool            = false
 end
 
 @kwdef struct VisParams
@@ -97,13 +99,23 @@ end
    vis_const_z::Bool            = false
    vis_norms::Bool              = false
    vis_energetics::Bool         = false
-   vis_z_grid::Bool             = false #Note: currently can only be done on CPU
    vis_B_and_N²::Bool           = false
+   
+   #Note: these can currently only be done on CPU
+   vis_z_grid::Bool          = false
+   vis_initial_ζ_2D::Bool    = false
+   vis_initial_∂b∂z_2D::Bool = false
    
    #Step size for animations and timeseries
    t_idx_skip = 1
    
    #Size of uniformly polar grid for Fourier decompositions
-   Nr::Int64 = 10
-   Nφ::Int64 = 8
+   Nr::Int64 = 500
+   Nφ::Int64 = 30
+   
+   #Colormaps for heatmaps
+   colormaps = Dict("b" => :viridis,
+                    "u" => Reverse(:RdBu_5),
+                    "ζ" => Reverse(:RdBu_5),
+                    "ζa" => :viridis)
 end
