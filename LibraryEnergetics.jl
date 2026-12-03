@@ -9,29 +9,29 @@ using Oceanostics.TurbulentKineticEnergyEquation
 ####################
 
 #Compute square of a field in single control volume
-@inline ψ²(i, j, k, grid, ψ) = @inbounds ψ[i, j, k]^2
+@inline ψ²(i, j, k, g, ψ) = @inbounds ψ[i, j, k]^2
 
 #Compute total specific KE in single control volume
-@inline KE_ccc(i, j, k, grid, u, v, w) = @inbounds (ℑxᶜᵃᵃ(i, j, k, grid, ψ², u) +	ℑyᵃᶜᵃ(i, j, k, grid, ψ², v) + ℑzᵃᵃᶜ(i, j, k, grid, ψ², w)) / 2
+@inline KE_ccc(i, j, k, g, u, v, w) = @inbounds (ℑxᶜᵃᵃ(i, j, k, g, ψ², u) +	ℑyᵃᶜᵃ(i, j, k, g, ψ², v) + ℑzᵃᵃᶜ(i, j, k, g, ψ², w)) / 2
 
 #Compute 2-norm of a perturbation field
 @inline perturbation_norm(field, bkgd_field) = @inbounds norm(field - bkgd_field)
 
 #Compute square of a perturbation field in single control volume
-@inline ψ′²(i, j, k, grid, ψ, ψ̄) = @inbounds (ψ[i, j, k] - ψ̄[i, j, k])^2
+@inline ψ′²(i, j, k, g, ψ, ψ̄) = @inbounds (ψ[i, j, k] - ψ̄[i, j, k])^2
 
-@inline b′(i, j, k, grid, b, B) = @inbounds b[i, j, k] - B[i, j, k]
+@inline b′(i, j, k, g, b, B) = @inbounds b[i, j, k] - B[i, j, k]
 
 #Functions to compute cylindrical components of perturbation velocity
-@inline ur′(i, j, k, grid, ur, Ur) = @inbounds ur[i, j, k] - Ur[i, j, k]
-@inline uφ′(i, j, k, grid, uφ, Uφ) = @inbounds uφ[i, j, k] - Uφ[i, j, k]
-@inline uz′(i, j, k, grid, uz, Uz) = @inbounds uz[i, j, k] - Uz[i, j, k]
+@inline ur′(i, j, k, g, ur, Ur) = @inbounds ur[i, j, k] - Ur[i, j, k]
+@inline uφ′(i, j, k, g, uφ, Uφ) = @inbounds uφ[i, j, k] - Uφ[i, j, k]
+@inline uz′(i, j, k, g, uz, Uz) = @inbounds uz[i, j, k] - Uz[i, j, k]
 
 #Function to compute PKE in single control volume
-@inline PKE_ccc(i, j, k, grid, u, v, w, Ux, Uy, Uz) = @inbounds (ℑxᶜᵃᵃ(i, j, k, grid, ψ′², u, Ux) +	ℑyᵃᶜᵃ(i, j, k, grid, ψ′², v, Uy) + ℑzᵃᵃᶜ(i, j, k, grid, ψ′², w, Uz)) / 2
+@inline PKE_ccc(i, j, k, g, u, v, w, Ux, Uy, Uz) = @inbounds (ℑxᶜᵃᵃ(i, j, k, g, ψ′², u, Ux) +	ℑyᵃᶜᵃ(i, j, k, g, ψ′², v, Uy) + ℑzᵃᵃᶜ(i, j, k, g, ψ′², w, Uz)) / 2
 
 #Function to compute product of b′ and uz′ in single control volume
-@inline b′uz′_ccc(i, j, k, grid, b, uz, B, Uz) = @inbounds (b′(i, j, k, grid, b, B) * ℑzᵃᵃᶜ(i, j, k, grid, uz′, uz, Uz))
+@inline b′uz′_ccc(i, j, k, g, b, uz, B, Uz) = @inbounds (b′(i, j, k, g, b, B) * ℑzᵃᵃᶜ(i, j, k, g, uz′, uz, Uz))
 
 ########################################################
 # DIAGNOSTICS THAT CAN BE SAVED DURING SIMULATION RUNS #
@@ -419,6 +419,23 @@ function gyre_BCI_transfer(simulation, p::GyreParams, backgroundFields)
    @compute mask = Field(KernelFunctionOperation{Center, Center, Center}(IsWithinModelGyreRegion, grid, BCI_transfer))
 
    compute!(Integral(BCI_transfer, mask = mask))
+end
+
+function TotalTKEProduction(simulation)
+   #=
+   Return computed integral, taken over entire domain, of TKE (relative to
+    domain-averaged velocity components) production term.
+   =#
+
+end
+
+function TotalBaroclinicTKEConversion(simulation)
+   #=
+   Return computed integral, taken over entire domain, of baroclinic conversion
+    of potential energy to TKE (relative to domain-averaged velocity components).
+   =#
+   
+  
 end
 
 ################################################################

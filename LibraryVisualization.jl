@@ -1,5 +1,3 @@
-include("LibraryCoordinates.jl")
-
 using Adapt, CairoMakie, CUDA, Glob, LinearAlgebra
 using Oceananigans.AbstractOperations, Oceananigans.Fields
 
@@ -106,8 +104,8 @@ function Get2DSpatialAxisIndices(grid, p::GridParams, const_dimension,
 end
 
 
-function get_2D_spatial_axis_kwargs(const_dimension, const_dimension_idx,
-                                    const_dimension_coords)
+function Get2DSpatialAxisKwargs(const_dimension, const_dimension_idx,
+                                const_dimension_coords)
    #=
    Return the rounded-off value of the constant dimension at the specified
     index.
@@ -143,51 +141,54 @@ end
 
 function plot_frame_heatmaps_b_ur_uφ_uz(ax_b, ax_ur, ax_uφ, ax_uz, dictFields,
                                         axis1, axis2_zC, axis2_zF, colorranges,
-                                        colormaps; fixed_colorbar = false)
+                                        visParams::VisParams;
+                                        fixed_colorbar = false,
+                                        fixed_colorbar_max_fraction = 1)
                                         
    if fixed_colorbar #Default to symmetric colorranges based on limits of data
       
       for key in keys(dictFields)
          if !(key in keys(colorranges))
             colorranges[key] = GetSymmetricRangeLims(dictFields[key];
-                                           max_fraction = colorbar_max_fraction)
+                                     max_fraction = fixed_colorbar_max_fraction)
          end
       end
       
       hm_b  = heatmap!(ax_b, axis1, axis2_zC, dictFields["b"], 
-                       colorrange = colorranges["b"], colormap = colormaps["b"])
+                       colorrange = colorranges["b"], 
+                       colormap = visParams.colormaps["b"])
       hm_ur = heatmap!(ax_ur, axis1, axis2_zC, dictFields["ur"],
-                       colorrange = colorranges["ur"], colormap = colormap["u"])
+                       colorrange = colorranges["ur"], 
+                       colormap = visParams.colormap["u"])
       hm_uφ = heatmap!(ax_uφ, axis1, axis2_zC, dictFields["uφ"],
-                       colorrange = colorranges["uφ"], colormap = colormap["u"])
+                       colorrange = colorranges["uφ"], 
+                       colormap = visParams.colormap["u"])
       hm_uz = heatmap!(ax_uz, axis1, axis2_zF, dictFields["uz"],
-                       colorrange = colorranges["uz"], colormap = colormap["u"])
+                       colorrange = colorranges["uz"], 
+                       colormap = visParams.colormap["u"])
 
    elseif !fixed_colorbar #Colorbar adjusts on every frame
       
       hm_b  = heatmap!(ax_b, axis1, axis2_zC, adapt(Array, dictFields["b"]),
-                       colormap = colormaps["b"])
+                       colormap = visParams.colormaps["b"])
       hm_ur = heatmap!(ax_ur, axis1, axis2_zC, dictFields["ur"],
-                       colormap = colormaps["u"])
+                       colormap = visParams.colormaps["u"])
       hm_uφ = heatmap!(ax_uφ, axis1, axis2_zC, dictFields["uφ"],
-                       colormap = colormaps["u"])
+                       colormap = visParams.colormaps["u"])
       hm_uz = heatmap!(ax_uz, axis1, axis2_zF, dictFields["uz"],
-                       colormap = colormaps["u"])
+                       colormap = visParams.colormaps["u"])
    end
 
    return hm_b, hm_ur, hm_uφ, hm_uz
 end
 
 function plot_fig_heatmaps_b_ur_uφ_uz(dictFields, axis1, axis2_zC, axis2_zF,
-                                  nearest, ax_kwargs, figtitle, 
-                                  colorbar_max_fraction; 
-                                  ax_titles = Dict("b" => L"$b$", 
-                                                   "ur" => L"$u_r$", 
-                                                   "uφ" => L"$u_{\phi}$", 
-                                                   "uz" => L"$u_z$"), 
-                                  colorranges = Dict(), fixed_colorbar = false,
-                                  colormaps = Dict("b" => :viridis,
-                                                   "u" => Reverse(:RdBu_5))
+                             nearest, ax_kwargs, figtitle, visParams::VisParams;
+                             ax_titles = Dict("b" => L"$b$", 
+                                              "ur" => L"$u_r$", 
+                                              "uφ" => L"$u_{\phi}$", 
+                                              "uz" => L"$u_z$"), 
+                             colorranges = Dict(), colorbar_max_fraction = 1
                                      )
    #=
    Given arrays of data for fields b, ur, uφ, uz, plot heatmaps of all 4
@@ -198,10 +199,11 @@ function plot_fig_heatmaps_b_ur_uφ_uz(dictFields, axis1, axis2_zC, axis2_zF,
    fig, ax_b, ax_ur, ax_uφ, ax_uz = set_up_fig_heatmaps_b_ur_uφ_uz(ax_kwargs,
                                                                    ax_titles)
    
-   hm_b, hm_ur, hm_uφ, hm_uz = plot_frame_heatmaps_b_ur_uφ_uz(ax_b, ax_ur, 
-                                     ax_uφ, ax_uz, dictFields, axis1, axis2_zC,
-                                     axis2_zF, colorranges, colormaps;
-                                     fixed_colorbar = false)
+   hm_b, hm_ur, hm_uφ, hm_uz = plot_frame_heatmaps_b_ur_uφ_uz(ax_b, ax_ur,
+                            ax_uφ, ax_uz, dictFields, 
+                            axis1, axis2_zC, axis2_zF, colorranges, visParams;
+                            fixed_colorbar = false,
+                            fixed_colorbar_max_fraction = colorbar_max_fraction)
                     
    Colorbar(fig[2, 2], hm_b, tickformat = "{:.1e}", label = "m/s²")
    Colorbar(fig[2, 4], hm_ur, tickformat = "{:.1e}", label = "m/s")
@@ -214,14 +216,13 @@ function plot_fig_heatmaps_b_ur_uφ_uz(dictFields, axis1, axis2_zC, axis2_zF,
 end
 
 function set_up_anim_heatmaps_b_ur_uφ_uz(dictFields, axis1, axis2_zC, axis2_zF,
-                                  nearest, ax_kwargs, colorbar_max_fraction;
+                                  nearest, ax_kwargs, visParams::VisParams;
                                   ax_titles = Dict("b" => L"$b$", 
                                                    "ur" => L"$u_r$", 
                                                    "uφ" => L"$u_{\phi}$", 
                                                    "uz" => L"$u_z$"),
                                   colorranges = Dict(), fixed_colorbar = false,
-                                  colormaps = Dict("b" => :viridis,
-                                                   "u" => Reverse(:RdBu_5))
+                                  fixed_colorbar_max_fraction = 1
                                         )
    
    fig, ax_b, ax_ur, ax_uφ, ax_uz = set_up_fig_heatmaps_b_ur_uφ_uz(ax_kwargs,
@@ -229,7 +230,7 @@ function set_up_anim_heatmaps_b_ur_uφ_uz(dictFields, axis1, axis2_zC, axis2_zF,
 
    hm_b, hm_ur, hm_uφ, hm_uz = plot_frame_heatmaps_b_ur_uφ_uz(ax_b, ax_ur, 
      ax_uφ, ax_uz, dictFields, axis1, axis2_zC, axis2_zF, colorranges,
-     colormaps;
+     visParams;
      fixed_colorbar = fixed_colorbar)
 
    Colorbar(fig[2, 2], hm_b, tickformat = "{:.1e}", label = "m/s²")
@@ -251,7 +252,9 @@ function set_up_fig_heatmaps_b_ζ(ax_kwargs, ax_titles)
 end
 
 function plot_frame_heatmaps_b_ζ(ax_b, ax_ζ, dictFields, axis1, axis2,
-                                 colorranges, colormaps; fixed_colorbar = false)
+                                 colorranges, visParams::VisParams;
+                                 fixed_colorbar = false,
+                                 fixed_colorbar_max_fraction = 1)
                                  
    if fixed_colorbar #Default to symmetric colorranges based on limits of data
    
@@ -263,29 +266,28 @@ function plot_frame_heatmaps_b_ζ(ax_b, ax_ζ, dictFields, axis1, axis2,
       end
       
       hm_b = heatmap!(ax_b, axis1, axis2, dictFields["b"],
-                      colorrange = colorranges["b"], colormap = colormaps["b"])
+                      colorrange = colorranges["b"],
+                      colormap = visParams.colormaps["b"])
       hm_ζ = heatmap!(ax_ζ, axis1, axis2, dictFields["ζ"],
-                      colorrange = colorranges["ζ"], colormap = colormaps["ζ"])
+                      colorrange = colorranges["ζ"],
+                      colormap = visParams.colormaps["ζ"])
                    
    elseif !fixed_colorbar #Colorbar adjusts on every frame
 
       hm_b = heatmap!(ax_b, axis1, axis2, dictFields["b"],
-                      colormap = colormaps["b"])
+                      colormap = visParams.colormaps["b"])
       hm_ζ = heatmap!(ax_ζ, axis1, axis2, dictFields["ζ"],
-                      colormap = colormaps["ζ"])
+                      colormap = visParams.colormaps["ζ"])
    end
 
    return hm_b, hm_ζ
 end
 
-function plot_fig_heatmaps_b_ζ(dictFields, axis1,
-                               axis2, nearest, ax_kwargs,
-                               figtitle, colorbar_max_fraction;
+function plot_fig_heatmaps_b_ζ(dictFields, axis1, axis2, nearest, ax_kwargs,
+                               figtitle, visParams::VisParams; 
                                ax_titles = Dict("b" => L"$b$", 
                                                 "ζ" => L"$\zeta$"), 
-                               colorranges = Dict(), 
-                               colormaps = Dict("b" => :viridis,
-                                                "ζ" => Reverse(:RdBu_5))
+                               colorranges = Dict(), colorbar_max_fraction = 1
                               )
    #=
    Given arrays of data for fields b and ζ, plot heatmaps of both variables, on
@@ -294,8 +296,9 @@ function plot_fig_heatmaps_b_ζ(dictFields, axis1,
 
    fig, ax_b, ax_ζ = set_up_fig_heatmaps_b_ζ(ax_kwargs, ax_titles)
    
-   hm_b, hm_ζ = plot_frame_heatmaps_b_ζ(ax_b, ax_ζ, dictFields, axis1, axis2,
-                                        colorranges, colormaps)
+   hm_b, hm_ζ = plot_frame_heatmaps_b_ζ(ax_b, ax_ζ,
+                            dictFields, axis1, axis2, colorranges, visParams; 
+                            fixed_colorbar_max_fraction = colorbar_max_fraction)
                     
    Colorbar(fig[2, 2], hm_b, tickformat = "{:.1e}", label = "m/s²")
    Colorbar(fig[2, 4], hm_ζ, tickformat = "{:.1e}", label = "1/s")
@@ -306,18 +309,19 @@ function plot_fig_heatmaps_b_ζ(dictFields, axis1,
 end
 
 function set_up_anim_heatmaps_b_ζ(dictFields, axis1, axis2,
-                                  nearest, ax_kwargs;
+                                  nearest, ax_kwargs, visParams::VisParams;
                                   ax_titles = Dict("b" => L"$b$", 
                                                    "ζ" => L"$\zeta$"),
                                   colorranges = Dict(), fixed_colorbar = false,
-                                  colormaps = Dict("b" => :viridis,
-                                                   "ζ" => Reverse(:RdBu_5))
+                                  fixed_colorbar_max_fraction = 1
                                  )
    
    fig, ax_b, ax_ζ = set_up_fig_heatmaps_b_ζ(ax_kwargs, ax_titles)
-                                  
+
    hm_b, hm_ζ = plot_frame_heatmaps_b_ζ(ax_b, ax_ζ, dictFields, axis1, axis2,
-     colorranges, colormaps; fixed_colorbar = fixed_colorbar)
+                                        colorranges, visParams;
+                                        fixed_colorbar = fixed_colorbar,
+                                        fixed_colorbar_max_fraction = fixed_colorbar_max_fraction)
 
    Colorbar(fig[2, 2], hm_b, tickformat = "{:.1e}", label = "m/s²")
    Colorbar(fig[2, 4], hm_ζ, tickformat = "{:.1e}", label = "1/s")
@@ -561,13 +565,10 @@ function CenterField_ωr(grid, uφ_Field, uz_Field, rCenterField, φCenterField)
    @inline C(i, j, k, g) = @inbounds cos(φCenterField)[i, j, k]
 
    #To do: fix staggered grid locations
-   @inline ωr_ccc(i, j, k, g) = @inbounds ((C(i, j, k, g) 
-                                            * ∂y(uz_Field)[i, j, k] 
-                                            - S(i, j, k, g) 
-                                            * ∂x(uz_Field)[i, j, k]
-                                           ) - (∂z(uφ_Field)[i, j, k] 
-                                                / rCenterField[i, j, k]
-                                               )
+   @inline ωr_ccc(i, j, k, g) = @inbounds (
+           (C(i, j, k, g)  * ∂yᶜᶜᶜ(uz_Field)[i, j, k] 
+            - S(i, j, k, g) * ∂xᶜᶜᶜ(uz_Field)[i, j, k]) 
+           - (∂zᶜᶜᶜ(uφ_Field)[i, j, k] / rCenterField[i, j, k])
                                           )
    
    ωr_op = KernelFunctionOperation{Center, Center, Center}(ωr_ccc, grid)
