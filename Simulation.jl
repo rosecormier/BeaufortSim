@@ -1,12 +1,12 @@
-include("LibraryCoordinates.jl")
-include("LibraryDynamics.jl")
-include("LibraryStability.jl")
-include("LibraryVisualization.jl")
 include("Parameters.jl")
-include("ReadSimulationOutputs.jl")
+include("LibraryDynamics.jl")
+include("LibraryCoordinates.jl")
+include("LibraryVisualization.jl")
+include("LibraryStability.jl")
 include("SimulationSetup.jl")
-include("Visualization.jl")
+include("ReadSimulationOutputs.jl")
 include("WriteLogFile.jl")
+include("Visualization.jl")
 
 using CUDA
 using Dates: canonicalize, format, now
@@ -30,12 +30,12 @@ perturbParams         = cudaconvert(PerturbationParams())
 simParams             = SimulationParams()
 visParams             = VisParams()
 
-const Δt = parse(Float64, ARGS[1]) #Simulation timestep (s)
-const tf = parse(Float64, ARGS[2]) #Simulation stop time (s)
+const Δt = (Float64, ARGS[1]) #Simulation timestep (s)
+const tf = (Float64, ARGS[2]) #Simulation stop time (s)
 
 #Set save interval
 if parse(Float64, ARGS[3]) < tf / 250
-   print("Save interval too small for given duration. Using tf/250 instead.")
+   print("Save interval too small for given duration. Using tf/250 instead. \n")
    const Δt_save = tf / 250
 else
    const Δt_save = parse(Float64, ARGS[3])
@@ -50,7 +50,9 @@ const z_idx = gridParams.Nz
 # SET UP GRID AND MODEL #
 #########################
 
-grid, backgroundFieldInteriors, B_BCs, initialFields = GridAndDiscretelyBalancedBackgroundFields(gridParams, gyreParams, perturbParams, visParams; x_idx = x_idx, y_idx = y_idx)
+grid, backgroundFieldInteriors, B_BCs, initialFields = GridAndDiscretelyBalancedBackgroundFields(
+        gridParams, gyreParams, doubleTanhStratParams, perturbParams, visParams;
+        x_idx = x_idx, y_idx = y_idx)
 
 if modelParams.useNonhydrostaticModel
    model = NonhydrostaticModel(grid;
@@ -86,8 +88,8 @@ fill_halo_regions!(model.velocities.v)
 fill_halo_regions!(model.velocities.w)
 
 #Print warnings if the respective instabilities are present
-check_inertial_stability(model, gyreParams.f)
-check_gravitational_stability(model)
+CheckInertialStability(model,  gridParams, gyreParams, visParams; x_idx = x_idx)
+CheckGravitationalStability(model, gridParams, visParams; x_idx = x_idx)
 
 ######################################################
 # SAVE BACKGROUND STATE AND DEFINE DIAGNOSTIC FIELDS #
@@ -102,10 +104,10 @@ print("Date-time label: $(datetimenow)", "\n")
 φ = Field(KernelFunctionOperation{Center, Center, Center}(φ_cca, model.grid))
 
 #Create fields to store background-state quantities
+B  = CenterField(model.grid; boundary_conditions = model.tracers.b.boundary_conditions)
 Ux = XFaceField(model.grid; boundary_conditions = model.velocities.u.boundary_conditions)
 Uy = YFaceField(model.grid; boundary_conditions = model.velocities.v.boundary_conditions)
 Uz = ZFaceField(model.grid; boundary_conditions = model.velocities.w.boundary_conditions)
-B  = CenterField(model.grid; boundary_conditions = model.tracers.b.boundary_conditions)
 
 #Note: these have technically incorrect halo values (0) but should be
 # approximately accurate for a wide enough domain that accommodates the whole
@@ -123,6 +125,8 @@ fill_halo_regions!(Ux)
 fill_halo_regions!(Uy)
 fill_halo_regions!(Uz)
 fill_halo_regions!(B)
+
+##visualize_B_and_Uφ_vs_r_and_z(datetimenow, model.grid, gridParams, B, Uφ)
 
 #Set the background vorticity field values
 ζ_bkgd = CenterField(model.grid)
@@ -155,7 +159,8 @@ fill_halo_regions!(model.velocities.v)
 fill_halo_regions!(model.velocities.w)
 fill_halo_regions!(model.pressures)
 
-simulation = CreateSimulation(model, Δt, tf, Δt_save, simParams, modelParams, gyreParams, backgroundFields, datetimenow)
+simulation = CreateSimulation(model, Δt, tf, Δt_save, simParams, modelParams,
+                              gyreParams, backgroundFields, datetimenow)
 
 #Make paths if nonexistent
 mkpath("./Checkpoints")
@@ -179,40 +184,44 @@ PadFilenames(datetimenow; prefix = "energetics")
 PadFilenames(datetimenow; prefix = "scalars")
 
 WriteLogFile(simulation, Δt, Δt_save, tf, duration, datetimenow, gridParams,
-             gyreParams, doubleTanhStratParams, perturbParams, simParams)
+             gyreParams, doubleTanhStratParams, perturbParams, simParams,
+             visParams)
 
 #####################
 # RUN VISUALIZATION #
 #####################
 
 if visParams.do_Fourier_mode_decomp
-   plot_rzMean_φDFT_perturbs_timeseries(datetimenow, grid, gridParams, backgroundFields, visParams.Nr, visParams.Nφ; t_idx_skip = visParams.t_idx_skip)
+   plot_rzMean_φDFT_perturbs_timeseries(datetimenow, grid, gridParams,
+                                        visParams, backgroundFields;
+                                        t_idx_skip = visParams.t_idx_skip)
 end
 
 if visParams.vis_const_x
    visualize_fields_2D_slice(datetimenow, "x", x_idx, model.grid, gridParams,
-                             backgroundFields;
+                             visParams, backgroundFields;
                              t_idx_skip = visParams.t_idx_skip)
    visualize_b_and_ζ(datetimenow, "x", x_idx, model.grid, gridParams, simParams,
-                     backgroundFields; 
-                     plot_animation = true, colorbar_max_fraction = 0.75)
+                     visParams, backgroundFields; 
+                     colorbar_max_fraction = 0.75)
 end
 
 if visParams.vis_const_y
    visualize_fields_2D_slice(datetimenow, "y", y_idx, model.grid, gridParams,
-                             backgroundFields;
+                             visParams, backgroundFields;
                              t_idx_skip = visParams.t_idx_skip)
-   visualize_b_and_ζ(datetimenow, "y", y_idx, model.grid, gridParams, simParams, backgroundFields; 
-                     plot_animation = true, colorbar_max_fraction = 0.75)
+   visualize_b_and_ζ(datetimenow, "y", y_idx, model.grid, gridParams, simParams,
+                     visParams, backgroundFields; 
+                     colorbar_max_fraction = 0.75)
 end
 
 if visParams.vis_const_z
    visualize_fields_2D_slice(datetimenow, "z", z_idx, model.grid, gridParams,
-                             backgroundFields;
+                             visParams, backgroundFields;
                              t_idx_skip = visParams.t_idx_skip)
    visualize_b_and_ζ(datetimenow, "z", z_idx, model.grid, gridParams, simParams,
-                     backgroundFields;
-                     plot_animation = true, colorbar_max_fraction = 0.75)
+                     visParams, backgroundFields;
+                     colorbar_max_fraction = 0.75)
 end
 
 if visParams.vis_norms

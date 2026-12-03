@@ -1,18 +1,10 @@
 include("FourierDiagnostics.jl")
-include("LibraryDynamics.jl")
-include("LibraryVisualization.jl")
-include("Parameters.jl")
-include("ReadSimulationOutputs.jl")
 
 using Adapt, CairoMakie, ColorSchemes, CommonDataModel, CUDA, DataStructures
-using Glob, LaTeXStrings
-using Oceananigans
+using Glob, LaTeXStrings, Oceananigans
 using Oceananigans.AbstractOperations
-using Oceananigans.Fields
-using Oceananigans.OutputReaders
 using OffsetArrays: no_offset_view
 using Polynomials: fit
-using Printf
 
 update_theme!(theme_latexfonts(), fontsize = 16)
 
@@ -524,7 +516,8 @@ end
 ################################################################################
 
 function visualize_b_and_ζ(datetime, const_dimension, const_dimension_idx, grid,
-                           gridParams, simParams, backgroundFields; 
+                           gridParams::GridParams, simParams::SimulationParams,
+                           visParams::VisParams, backgroundFields; 
 		                       plot_animation = true, t_idx_skip = 1, 
                            colorbar_max_fraction = 1)
    #=
@@ -582,43 +575,47 @@ function visualize_b_and_ζ(datetime, const_dimension, const_dimension_idx, grid
    Δζ_i = ζ_total_i .- ζ_bkgd
    Δζ_f = ζ_total_f .- ζ_bkgd
 
-   nearest, ax_kwargs = get_2D_spatial_axis_kwargs(const_dimension,
-                                                   const_dimension_idx, 
-                                                   const_dimension_coords)
+   nearest, ax_kwargs = Get2DSpatialAxisKwargs(const_dimension,
+                                               const_dimension_idx, 
+                                               const_dimension_coords)
 
    #Plot static images (first and final frames, by default)
-                               
+
    fig_total_i = plot_fig_heatmaps_b_ζ(Dict("b" => b_total_i, 
                                             "ζ" => ζ_total_i),
-                                       axis1, axis2, nearest, ax_kwargs, 
-              "Fields at $(const_dimension) = $(nearest) km; initial condition",
-              colorbar_max_fraction;
+              axis1, axis2, nearest, ax_kwargs, 
+              "Fields at $(const_dimension) = $(nearest) km; initial condition", 
+              visParams;
               ax_titles = Dict("b" => L"Total buoyancy ($b$)",
-                               "ζ" => L"Total vertical vorticity ($\zeta$)")
+                               "ζ" => L"Total vertical vorticity ($\zeta$)"),
+              colorbar_max_fraction = colorbar_max_fraction
                                       )
    fig_total_f = plot_fig_heatmaps_b_ζ(Dict("b" => b_total_f, 
                                             "ζ" => ζ_total_f), 
-                                       axis1, axis2, nearest, ax_kwargs, 
-    "Fields at $(const_dimension) = $(nearest) km; t = $(@sprintf("%.2f", times[Nt])) days",
-              colorbar_max_fraction; 
+              axis1, axis2, nearest, ax_kwargs, 
+              "Fields at $(const_dimension) = $(nearest) km; t = $(@sprintf("%.2f", times[Nt])) days",
+              visParams; 
               ax_titles = Dict("b" => L"Total buoyancy ($b$)",
-                               "ζ" => L"Total vertical vorticity ($\zeta$)")
+                               "ζ" => L"Total vertical vorticity ($\zeta$)"),
+              colorbar_max_fraction = colorbar_max_fraction
                                       )
    fig_perturb_i = plot_fig_heatmaps_b_ζ(Dict("b" => Δb_i, 
                                               "ζ" => Δζ_i),
-                                       axis1, axis2, nearest, ax_kwargs, 
+              axis1, axis2, nearest, ax_kwargs, 
               "Perturbations at $(const_dimension) = $(nearest) km; initial condition",
-              colorbar_max_fraction;
+              visParams;
               ax_titles = Dict("b" => L"Buoyancy perturbation ($b'$)",
-                               "ζ" => L"Vertical vorticity perturbation ($\zeta'$)")
+                               "ζ" => L"Vertical vorticity perturbation ($\zeta'$)"),
+              colorbar_max_fraction = colorbar_max_fraction
                                       )
    fig_perturb_f = plot_fig_heatmaps_b_ζ(Dict("b" => Δb_f, 
                                               "ζ" => Δζ_f), 
-                                       axis1, axis2, nearest, ax_kwargs,
-    "Perturbations at $(const_dimension) = $(nearest) km; t = $(@sprintf("%.2f", times[Nt])) days",
-              colorbar_max_fraction;
+              axis1, axis2, nearest, ax_kwargs,
+              "Perturbations at $(const_dimension) = $(nearest) km; t = $(@sprintf("%.2f", times[Nt])) days",
+              visParams;
               ax_titles = Dict("b" => L"Buoyancy perturbation ($b'$)",
-                               "ζ" => L"Vertical vorticity perturbation ($\zeta'$)")
+                               "ζ" => L"Vertical vorticity perturbation ($\zeta'$)"),
+              colorbar_max_fraction = colorbar_max_fraction
                                       )
 
    mkpath("./Plots") #Make visualization directory if nonexistent
@@ -653,12 +650,12 @@ function visualize_b_and_ζ(datetime, const_dimension, const_dimension_idx, grid
       Δζ = @lift $ζ_total .- ζ_bkgd
       
       fig_total = set_up_anim_heatmaps_b_ζ(Dict("b" => b_total, "ζ" => ζ_total), 
-               axis1, axis2, nearest, ax_kwargs;
+               axis1, axis2, nearest, ax_kwargs, visParams;
                colorranges = Dict("b" => GetSymmetricRangeLims(b_total_f),
                                   "ζ" => GetSymmetricRangeLims(ζ_total_f)) 
                                           )
       fig_pert = set_up_anim_heatmaps_b_ζ(Dict("b" => Δb, "ζ" => Δζ), 
-               axis1, axis2, nearest, ax_kwargs; 
+               axis1, axis2, nearest, ax_kwargs, visParams; 
                ax_titles = Dict("b" => L"$b'$", "ζ" => L"$\zeta'$"),
                colorranges = Dict("b" => GetSymmetricRangeLims(Δb_f),
                                   "ζ" => GetSymmetricRangeLims(Δζ_f)) 
@@ -699,8 +696,10 @@ end
 
 ################################################################################
 
-function visualize_fields_2D_slice(datetime, const_dimension, 
-                                   const_dimension_idx, grid, gridParams, backgroundFields;
+function visualize_fields_2D_slice(datetime, const_dimension,
+                                   const_dimension_idx, grid,
+                                   gridParams::GridParams, visParams::VisParams,
+                                   backgroundFields;
                                    plot_animation = true, t_idx_skip = 1,
                                    colorbar_max_fraction = 1,
                                    plot_speed_animation = false)
@@ -775,53 +774,57 @@ function visualize_fields_2D_slice(datetime, const_dimension,
    Δuz_i = uz_total_i .- Uz
    Δuz_f = uz_total_f .- Uz
 
-   nearest, ax_kwargs = get_2D_spatial_axis_kwargs(const_dimension,
-                                                   const_dimension_idx, 
-                                                   const_dimension_coords)
+   nearest, ax_kwargs = Get2DSpatialAxisKwargs(const_dimension,
+                                               const_dimension_idx, 
+                                               const_dimension_coords)
 
    #Plot static images of initial and final frames
-   
+
    fig_total_i = plot_fig_heatmaps_b_ur_uφ_uz(
               Dict("b" => b_total_i, "ur" => ur_total_i, "uφ" => uφ_total_i, 
                    "uz" => uz_total_i), 
               axis1, axis2_zC, axis2_zF, nearest, ax_kwargs, 
               "Fields at $(const_dimension) = $(nearest) km; initial condition",
-              colorbar_max_fraction;
+              visParams;
               ax_titles = Dict("b" => L"Total buoyancy ($b$)",
                                "ur" => L"Total radial velocity ($u_r$)", 
                                "uφ" => L"Total azimuthal velocity ($u_{\phi}$)",
-                               "uz" => L"Total vertical velocity ($u_z$)")
+                               "uz" => L"Total vertical velocity ($u_z$)"),
+              colorbar_max_fraction = colorbar_max_fraction
                                          )
    fig_total_f = plot_fig_heatmaps_b_ur_uφ_uz(
               Dict("b" => b_total_f, "ur" => ur_total_f, "uφ" => uφ_total_f, 
                    "uz" => uz_total_f), 
               axis1, axis2_zC, axis2_zF, nearest, ax_kwargs, 
               "Fields at $(const_dimension) = $(nearest) km; t = $(@sprintf("%.2f", times[Nt])) days",
-              colorbar_max_fraction;
+              visParams;
               ax_titles = Dict("b" => L"Total buoyancy ($b$)",
                                "ur" => L"Total radial velocity ($u_r$)", 
                                "uφ" => L"Total azimuthal velocity ($u_{\phi}$)",
-                               "uz" => L"Total vertical velocity ($u_z$)")
+                               "uz" => L"Total vertical velocity ($u_z$)"),
+              colorbar_max_fraction = colorbar_max_fraction
                                          )
    fig_pert_i  = plot_fig_heatmaps_b_ur_uφ_uz(
               Dict("b" => Δb_i, "ur" => Δur_i, "uφ" => Δuφ_i, "uz" => Δuz_i), 
               axis1, axis2_zC, axis2_zF, nearest, ax_kwargs, 
               "Perturbation fields at $(const_dimension) = $(nearest) km; initial condition",
-              colorbar_max_fraction;
+              visParams;
               ax_titles = Dict("b" => L"Buoyancy perturbation ($b'$)",
                                "ur" => L"Radial velocity perturbation ($u_r'$)", 
                                "uφ" => L"Azimuthal velocity perturbation ($u_{\phi}'$)",
-                               "uz" => L"Vertical velocity perturbation ($u_z'$)")
+                               "uz" => L"Vertical velocity perturbation ($u_z'$)"),
+              colorbar_max_fraction = colorbar_max_fraction
                                          )
    fig_pert_f  = plot_fig_heatmaps_b_ur_uφ_uz(
               Dict("b" => Δb_f, "ur" => Δur_f, "uφ" => Δuφ_f, "uz" => Δuz_f), 
               axis1, axis2_zC, axis2_zF, nearest, ax_kwargs, 
               "Perturbation fields at $(const_dimension) = $(nearest) km; t = $(@sprintf("%.2f", times[Nt])) days",
-              colorbar_max_fraction;
+              visParams;
               ax_titles = Dict("b" => L"Buoyancy perturbation ($b'$)",
                                "ur" => L"Radial velocity perturbation ($u_r'$)", 
                                "uφ" => L"Azimuthal velocity perturbation ($u_{\phi}'$)",
-                               "uz" => L"Vertical velocity perturbation ($u_z$')")
+                               "uz" => L"Vertical velocity perturbation ($u_z$')"),
+              colorbar_max_fraction = colorbar_max_fraction
                                          )
 
    mkpath("./Plots") #Make visualization directory if nonexistent
@@ -871,21 +874,19 @@ function visualize_fields_2D_slice(datetime, const_dimension,
       Δur = @lift $ur_total .- Ur
       Δuφ = @lift $uφ_total .- Uφ
       Δuz = @lift $uz_total .- Uz
-      
+
       fig_total = set_up_anim_heatmaps_b_ur_uφ_uz(
                Dict("b" => b_total, "ur" => ur_total, "uφ" => uφ_total, 
                     "uz" => uz_total), 
-               axis1, axis2_zC, axis2_zF, nearest, ax_kwargs, 
-               colorbar_max_fraction;
+               axis1, axis2_zC, axis2_zF, nearest, ax_kwargs, visParams;
                colorranges = Dict("b" => GetSymmetricRangeLims(b_total_f),
                                   "ur" => GetSymmetricRangeLims(ur_total_f), 
                                   "uφ" => GetSymmetricRangeLims(uφ_total_f), 
-                                  "uz" => GetSymmetricRangeLims(uz_total_f)), 
+                                  "uz" => GetSymmetricRangeLims(uz_total_f)),
                                  )
       fig_pert = set_up_anim_heatmaps_b_ur_uφ_uz(
                Dict("b" => Δb, "ur" => Δur, "uφ" => Δuφ, "uz" => Δuz), 
-               axis1, axis2_zC, axis2_zF, nearest, ax_kwargs,
-               colorbar_max_fraction; 
+               axis1, axis2_zC, axis2_zF, nearest, ax_kwargs, visParams;
                ax_titles = Dict("b" => L"$b'$", "ur" => L"$u_r'$", 
                                 "uφ" => L"$u_{\phi}'$", "uz" => L"$u_z'$"),
                colorranges = Dict("b" => GetSymmetricRangeLims(Δb_f),
@@ -1461,10 +1462,10 @@ function visualize_q_2D_slice(datetime, const_dim, const_idx, f;
    
    close(ds_f)
    
-   nearest, ax_kwargs = get_2D_spatial_axis_kwargs(x, y, zC, const_dim;
-                                                   x_idx = x_idx, 
-                                                   y_idx = y_idx,
-                                                   z_idx = z_idx)
+   nearest, ax_kwargs = Get2DSpatialAxisKwargs(x, y, zC, const_dim;
+                                               x_idx = x_idx, 
+                                               y_idx = y_idx,
+                                               z_idx = z_idx)
 
    #Plot static images (final frame, by default)
 
@@ -1534,7 +1535,7 @@ function visualize_q_const_y(datetime, Δx, Δy, Δz, f, y_idx)
 
    lims_q = GetSymmetricRangeLims(q_xz_f)
 
-   y_nearest, axis_kwargs_xz = get_2D_spatial_axis_kwargs(x, y, z; y_idx = y_idx)
+   y_nearest, axis_kwargs_xz = Get2DSpatialAxisKwargs(x, y, z; y_idx = y_idx)
 
    fig_q = Figure(size = (600, 600))
    ax_q  = Axis(fig_q[2, 1]; axis_kwargs_xz...)
@@ -1579,7 +1580,7 @@ function visualize_q_const_z(datetime, Δx, Δy, Δz, f, z_idx)
 
    lims_q = GetSymmetricRangeLims(q_xy_f)
 
-   depth_nearest, axis_kwargs_xy = get_2D_spatial_axis_kwargs(x, y, z; z_idx = z_idx)
+   depth_nearest, axis_kwargs_xy = Get2DSpatialAxisKwargs(x, y, z; z_idx = z_idx)
 
    fig_q = Figure(size = (600, 600))
    ax_q  = Axis(fig_q[2, 1]; axis_kwargs_xy...)
