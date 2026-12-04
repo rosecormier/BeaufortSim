@@ -30,8 +30,8 @@ perturbParams         = cudaconvert(PerturbationParams())
 simParams             = SimulationParams()
 visParams             = VisParams()
 
-const Δt = (Float64, ARGS[1]) #Simulation timestep (s)
-const tf = (Float64, ARGS[2]) #Simulation stop time (s)
+const Δt = parse(Float64, ARGS[1]) #Simulation timestep (s)
+const tf = parse(Float64, ARGS[2]) #Simulation stop time (s)
 
 #Set save interval
 if parse(Float64, ARGS[3]) < tf / 250
