@@ -139,13 +139,6 @@ function EnergyDiagnosticOutputs(s::Simulation,
                                  )
                                 )
    end
-   if simParams.save_TKE_full_domain_budget_terms
-      energy_diagnostics = merge(energy_diagnostics,
-                                 (total_TKE_production = TotalTKEProduction(s),
-                                  total_BC_conv_to_TKE = TotalBaroclinicTKEConversion(s)
-                                 )
-                                )
-   end
    
    return energy_diagnostics
 end
