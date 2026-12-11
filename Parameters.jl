@@ -24,7 +24,7 @@ const EarthRotationRate         = 7.2921e-5 * (second^(-1))
    Lr::Float64 = 1e3 * kilometer
    Lz::Float64 = 1 * kilometer
    
-   z_grid_type::Symbol = :uniform
+   z_grid_type::Symbol = :chebyshev
 end
 
 @kwdef struct ModelParams
@@ -51,7 +51,7 @@ end
 @kwdef struct PerturbationParams
 
    #Maximum relative amplitude of initial streamfunction perturbation
-   max_ψ′::Float64 = 1e-4
+   max_ψ′::Float64 = 1e-3
    
    seed::Int64 = 12345 #Random number seed for reproducibility
    
@@ -93,10 +93,10 @@ end
 @kwdef struct VisParams
    
    #Whether to run various visualization functions
-   do_Fourier_mode_decomp::Bool = false
-   vis_const_x::Bool            = false
+   do_Fourier_mode_decomp::Bool = true
+   vis_const_x::Bool            = true
    vis_const_y::Bool            = false
-   vis_const_z::Bool            = false
+   vis_const_z::Bool            = true
    vis_norms::Bool              = false
    vis_energetics::Bool         = false
    vis_B_and_N²::Bool           = false
@@ -108,6 +108,11 @@ end
    
    #Step size for animations and timeseries
    t_idx_skip = 1
+   
+   #Coordinates at which to plot 2D slices of fields
+   xSlice::Float64 = 0 * kilometer
+   ySlice::Float64 = 0 * kilometer
+   zSlice::Float64 = -0 * meter
    
    #Size of uniformly polar grid for Fourier decompositions
    Nr::Int64 = 500

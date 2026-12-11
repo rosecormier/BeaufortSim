@@ -5,14 +5,19 @@ using Glob, LaTeXStrings, Oceananigans
 using Oceananigans.AbstractOperations
 using OffsetArrays: no_offset_view
 using Polynomials: fit
+using SearchSortedNearest
 
 update_theme!(theme_latexfonts(), fontsize = 16)
 
 ################################################################################
 
-function visualize_B_and_N²_vs_z(B_total, b_TWB, b_linear, grid, x_idx, y_idx,
+function visualize_B_and_N²_vs_z(B_total, b_TWB, b_linear, grid,
                                  gridParams::GridParams, gyreParams::GyreParams,
-                                 doubleTanhStratParams::DoubleTanhStratParams)
+                                 doubleTanhStratParams::DoubleTanhStratParams,
+                                 visParams::VisParams)
+                                 
+   x_idx = searchsortednearest(xᶜInt(grid, gridParams), visParams.xSlice)
+   y_idx = searchsortednearest(yᶜInt(grid, gridParams), visParams.ySlice)
 
    B_total_slice = no_offset_view(adapt(Array, B_total))[x_idx, y_idx, :]
    b_TWB_slice = no_offset_view(adapt(Array, b_TWB)
@@ -101,8 +106,7 @@ function visualize_norms(datetime;
 		idxStartLinGrowth_ux = nothing, idxEndLinGrowth_ux = nothing,
 		idxStartLinGrowth_uy = nothing, idxEndLinGrowth_uy = nothing,
 		idxStartLinGrowth_uz = nothing, idxEndLinGrowth_uz = nothing,
-		idxStartPlot = 2, idxEndPlot = -1,
-    growth_rate = "linear_best_fit", t_skip_idx = 1)
+		idxStartPlot = 2, idxEndPlot = -1, growth_rate = "linear_best_fit")
 
    scalars_ds, times, Nt, chron_idcs = OpenScalarsDataset(glob("./Output/scalars_$(datetime)*"))
    
@@ -111,7 +115,7 @@ function visualize_norms(datetime;
    end
    
    #Define range of t-indices to be plotted (this is only for readability)
-   tPlotRange = idxStartPlot:t_skip_idx:idxEndPlot
+   tPlotRange = idxStartPlot:visParams.t_skip_idx:idxEndPlot
    
    #Retain only necessary portion of 'times' data and update Nt accordingly
    times = times[tPlotRange]
@@ -518,8 +522,7 @@ end
 function visualize_b_and_ζ(datetime, const_dimension, const_dimension_idx, grid,
                            gridParams::GridParams, simParams::SimulationParams,
                            visParams::VisParams, backgroundFields; 
-		                       plot_animation = true, t_idx_skip = 1, 
-                           colorbar_max_fraction = 1)
+		                       plot_animation = true, colorbar_max_fraction = 1)
    #=
    Plot 2D slices of buoyancy and vertical component of vorticity. 
    By default, data are assumed to exclude halos.
@@ -674,7 +677,7 @@ function visualize_b_and_ζ(datetime, const_dimension, const_dimension_idx, grid
       video_total = VideoStream(fig_total, format = "mp4", framerate = 6)
       video_pert  = VideoStream(fig_pert, format = "mp4", framerate = 6)
 
-      for i = 1:t_idx_skip:frames[end]
+      for i = 1:visParams.t_idx_skip:frames[end]
          
          print(i, " of ", Nt, "\n")
          
@@ -700,7 +703,7 @@ function visualize_fields_2D_slice(datetime, const_dimension,
                                    const_dimension_idx, grid,
                                    gridParams::GridParams, visParams::VisParams,
                                    backgroundFields;
-                                   plot_animation = true, t_idx_skip = 1,
+                                   plot_animation = true,
                                    colorbar_max_fraction = 1,
                                    plot_speed_animation = false)
    #=
@@ -937,7 +940,7 @@ function visualize_fields_2D_slice(datetime, const_dimension,
       video_total = VideoStream(fig_total, format = "mp4", framerate = 6)
       video_pert  = VideoStream(fig_pert, format = "mp4", framerate = 6)
 
-      for i = 1:t_idx_skip:frames[end]
+      for i = 1:visParams.t_idx_skip:frames[end]
          
          print(i, " of ", Nt, "\n")
          
@@ -1004,61 +1007,122 @@ function plot_rzMean_φDFT_perturbs_timeseries(datetime, grid,
                                               gridParams::GridParams, 
                                               visParams::VisParams, 
                                               backgroundFields; 
-                                              t_idx_skip = 1)
-
-   outfile_paths = glob("./Output/output_$(datetimenow)*")
+                                              t_idx_skip = 1, 
+                                              rCoordsCylGrid = nothing,
+                                              φCoordsCylGrid = nothing)
+   
+   Nr, Nφ = visParams.Nr, visParams.Nφ
+   
+   ######################################
+   # Append any missing data to nc file #
+   ######################################
    
    b_TS  = LoadFieldTimeseries("b", datetime)
    ux_TS = LoadFieldTimeseries("ux", datetime)
    uy_TS = LoadFieldTimeseries("uy", datetime)
    uz_TS = LoadFieldTimeseries("uz", datetime)
    
-   times = b_TS.times ./ 86400
+   times = b_TS.times
+   Nt    = length(times)
+   
+   #Create nc file for computed data, if it doesn't already exist
+   rCoordsCylGrid, φCoordsCylGrid, kφs = SetUpFourierTransformedDataFile(datetime,
+                              Nr, Nφ, gridParams, grid; 
+                              rCoords = rCoordsCylGrid, φCoords = φCoordsCylGrid)
+   
+   FT_ds = NCDataset("./Output/Fourier_transformed_data_Nr$(Nr)_Np$(Nφ)_$(datetime).nc",
+                     "a")
+   
+   #If times aren't already present in nc file, write them.
+   if !haskey(FT_ds, "t") || Nt > length(FT_ds[:t])
+   
+      if length(FT_ds[:t]) == 0
+         first_t_idx_missing = 1
+      else
+         first_t_idx_missing = findfirst(times > FT_ds[:t][end])
+      end
+      
+      FT_ds[:t][first_t_idx_missing:Nt] = times[first_t_idx_missing:end]
+   else
+      first_t_idx_missing = 1
+   end
    
    B  = adapt(Array, interior(backgroundFields[:B]))
    Ux = adapt(Array, interior(backgroundFields[:Ux]))
    Uy = adapt(Array, interior(backgroundFields[:Uy]))
    Uz = adapt(Array, interior(backgroundFields[:Uz]))
    
-   Lr, Nr, Nφ = gridParams.Lr, visParams.Nr, visParams.Nφ
-   
-   rCoordsCylGrid, φCoordsCylGrid = ConstructUniformPolarGrid(Lr, Nr, Nφ)
-   
    xᶜ, xᶠ = xᶜInt(grid, gridParams), xᶠInt(grid, gridParams)
    yᶜ, yᶠ = yᶜInt(grid, gridParams), yᶠInt(grid, gridParams)
    zᶜ, zᶠ = zᶜInt(grid, gridParams), zᶠInt(grid, gridParams)
    
-   kφs = φWavenumbers(Nφ)
-   Nt  = length(times)
+   b′_φFFT  = Array{Float64}(undef, length(kφs), Nt + 1 - first_t_idx_missing)
+   ux′_φFFT = Array{Float64}(undef, length(kφs), Nt + 1 - first_t_idx_missing)
+   uy′_φFFT = Array{Float64}(undef, length(kφs), Nt + 1 - first_t_idx_missing)
+   uz′_φFFT = Array{Float64}(undef, length(kφs), Nt + 1 - first_t_idx_missing)
    
-   b′_φFFT  = Array{Float64}(undef, Nt, length(kφs))
-   ux′_φFFT = Array{Float64}(undef, Nt, length(kφs))
-   uy′_φFFT = Array{Float64}(undef, Nt, length(kφs))
-   uz′_φFFT = Array{Float64}(undef, Nt, length(kφs))
-   
-   for n in 1:t_idx_skip:Nt
+   for n in first_t_idx_missing:t_idx_skip:Nt
 
-      b′_φFFT[n, :]  = compute_φFFT_of_sim_Field(b_TS[n] - B, xᶜ, yᶜ, zᶜ,
+      b′_φFFT[:, n]  = compute_φFFT_of_sim_Field(b_TS[n] - B, xᶜ, yᶜ, zᶜ,
                                      gridParams, Nr, Nφ;
                                      rCoordsCylGrid = rCoordsCylGrid,
                                      φCoordsCylGrid = φCoordsCylGrid,
                                      kφs = kφs, rAvg = true, zAvg = true)
-      ux′_φFFT[n, :] = compute_φFFT_of_sim_Field(ux_TS[n] - Ux, xᶠ, yᶜ, zᶜ,
+      ux′_φFFT[:, n] = compute_φFFT_of_sim_Field(ux_TS[n] - Ux, xᶠ, yᶜ, zᶜ,
                                      gridParams, Nr, Nφ;
                                      rCoordsCylGrid = rCoordsCylGrid,
                                      φCoordsCylGrid = φCoordsCylGrid,
                                      kφs = kφs, rAvg = true, zAvg = true)
-      uy′_φFFT[n, :] = compute_φFFT_of_sim_Field(uy_TS[n] - Uy, xᶜ, yᶠ, zᶜ,
+      uy′_φFFT[:, n] = compute_φFFT_of_sim_Field(uy_TS[n] - Uy, xᶜ, yᶠ, zᶜ,
                                      gridParams, Nr, Nφ;
                                      rCoordsCylGrid = rCoordsCylGrid,
                                      φCoordsCylGrid = φCoordsCylGrid,
                                      kφs = kφs, rAvg = true, zAvg = true)
-      uz′_φFFT[n, :] = compute_φFFT_of_sim_Field(uz_TS[n] - Uz, xᶜ, yᶜ, zᶠ,
+      uz′_φFFT[:, n] = compute_φFFT_of_sim_Field(uz_TS[n] - Uz, xᶜ, yᶜ, zᶠ,
                                      gridParams, Nr, Nφ;
                                      rCoordsCylGrid = rCoordsCylGrid,
                                      φCoordsCylGrid = φCoordsCylGrid,
                                      kφs = kφs, rAvg = true, zAvg = true)       
    end
+   
+   #If Fourier-transformed field variables aren't already present in nc file,
+   # write them.
+   if !haskey(FT_ds, "b′")
+      defVar(FT_ds, "b′", b′_φFFT[:, :], ("kφ", "t"),
+             attrib = OrderedDict("units" => "(metres per second squared) squared", 
+                                  "long_name" => "Squared modulus of r- and z-averaged azimuthal components of buoyancy perturbation"))
+   end
+   if !haskey(FT_ds, "ux′")
+      defVar(FT_ds, "ux′", ux′_φFFT[:, :], ("kφ", "t"),
+             attrib = OrderedDict("units" => "metres squared per second squared", 
+                                  "long_name" => "Squared modulus of r- and z-averaged azimuthal components of zonal-velocity perturbation"))
+   end
+   if !haskey(FT_ds, "uy′")
+      defVar(FT_ds, "uy′", uy′_φFFT[:, :], ("kφ", "t"),
+             attrib = OrderedDict("units" => "metres squared per second squared", 
+                                  "long_name" => "Squared modulus of r- and z-averaged azimuthal components of meridional-velocity perturbation"))
+   end
+   if !haskey(FT_ds, "uz′")
+      defVar(FT_ds, "uz′", uz′_φFFT[:, :], ("kφ", "t"),
+             attrib = OrderedDict("units" => "metres squared per second squared", 
+                                  "long_name" => "Squared modulus of r- and z-averaged azimuthal components of vertical-velocity perturbation"))
+   end
+   close(FT_ds)
+   
+   ##########################
+   # Load data from nc file #
+   ##########################
+   
+   FT_ds = NCDataset("./Output/Fourier_transformed_data_Nr$(Nr)_Np$(Nφ)_$(datetime).nc",
+                     "r")
+   
+   times    = FT_ds[:t][:]
+   b′_φFFT  = transpose(FT_ds[:b′][:, :])
+   ux′_φFFT = transpose(FT_ds[:ux′][:, :])
+   uy′_φFFT = transpose(FT_ds[:uy′][:, :])
+   uz′_φFFT = transpose(FT_ds[:uz′][:, :])
+   
+   close(FT_ds)
    
    ################
    # The heatmaps #
@@ -1074,16 +1138,16 @@ function plot_rzMean_φDFT_perturbs_timeseries(datetime, grid,
    ax_uy′_modes = Axis(fig_uy′_modes[2, 1]; xlabel = L"$t$ [days]", ylabel = L"$k_{\phi}$")
    ax_uz′_modes = Axis(fig_uz′_modes[2, 1]; xlabel = L"$t$ [days]", ylabel = L"$k_{\phi}$")
    
-   hm_b′_modes  = heatmap!(ax_b′_modes, times, kφs, log10.(b′_φFFT),
+   hm_b′_modes  = heatmap!(ax_b′_modes, times ./ 86400, kφs, log10.(b′_φFFT),
          colorrange = GetNonpositiveRangeLims(log10.(b′_φFFT); prescribed_min = -20, max_fraction = 0.75),
          colormap = :Reds)
-   hm_ux′_modes = heatmap!(ax_ux′_modes, times, kφs, log10.(ux′_φFFT),
+   hm_ux′_modes = heatmap!(ax_ux′_modes, times ./ 86400, kφs, log10.(ux′_φFFT),
          colorrange = GetNonpositiveRangeLims(log10.(ux′_φFFT); prescribed_min = -20, max_fraction = 0.75),
          colormap = :Reds)
-   hm_uy′_modes = heatmap!(ax_uy′_modes, times, kφs, log10.(uy′_φFFT),
+   hm_uy′_modes = heatmap!(ax_uy′_modes, times ./ 86400, kφs, log10.(uy′_φFFT),
          colorrange = GetNonpositiveRangeLims(log10.(uy′_φFFT); prescribed_min = -20, max_fraction = 0.75),
          colormap = :Reds)
-   hm_uz′_modes = heatmap!(ax_uz′_modes, times, kφs, log10.(uz′_φFFT),
+   hm_uz′_modes = heatmap!(ax_uz′_modes, times ./ 86400, kφs, log10.(uz′_φFFT),
          colorrange = GetNonpositiveRangeLims(log10.(uz′_φFFT); prescribed_min = -20, max_fraction = 0.75),
          colormap = :Reds)
    
@@ -1098,10 +1162,10 @@ function plot_rzMean_φDFT_perturbs_timeseries(datetime, grid,
    fig_uz′_modes[1, 1] = Label(fig_uz′_modes, L"$r$- and $z$-averaged Fourier components of $u_z'$", fontsize = 24, tellwidth = false)
    
    mkpath("./Plots") #Make visualization directory if nonexistent
-   save(joinpath("./Plots", "b_FourierModesHeatmap_$(datetime).png"), fig_b′_modes)
-   save(joinpath("./Plots", "ux_FourierModesHeatmap_$(datetime).png"), fig_ux′_modes)
-   save(joinpath("./Plots", "uy_FourierModesHeatmap_$(datetime).png"), fig_uy′_modes)
-   save(joinpath("./Plots", "uz_FourierModesHeatmap_$(datetime).png"), fig_uz′_modes)
+   save(joinpath("./Plots", "b_FourierModesHeatmap_Nr$(Nr)_Np$(Nφ)_$(datetime).png"), fig_b′_modes)
+   save(joinpath("./Plots", "ux_FourierModesHeatmap_Nr$(Nr)_Np$(Nφ)_$(datetime).png"), fig_ux′_modes)
+   save(joinpath("./Plots", "uy_FourierModesHeatmap_Nr$(Nr)_Np$(Nφ)_$(datetime).png"), fig_uy′_modes)
+   save(joinpath("./Plots", "uz_FourierModesHeatmap_Nr$(Nr)_Np$(Nφ)_$(datetime).png"), fig_uz′_modes)
    
    ##################
    # The line plots #
@@ -1135,48 +1199,50 @@ function plot_rzMean_φDFT_perturbs_timeseries(datetime, grid,
    
    linestyles = [:dash, :dot, :solid]
    
-   cmap = cgrad(colorschemes[:seaborn_bright6], 6, categorical = true)
+   ncolors = ceil(Int, (length(kφs) / 3))
+   cmap = cgrad(colorschemes[:seaborn_bright], ncolors, categorical = true)
    
    for kφ_idx in 1:length(kφs)
-      lines!(ax_b′_mode_moduli, times, b′_φFFT[:, kφ_idx],
+      lines!(ax_b′_mode_moduli, times ./ 86400, b′_φFFT[kφ_idx, :],
              label = L"$k_{\phi} =$ %$(round(kφs[kφ_idx]))",
-             color = cmap.colors[floor((kφ_idx - 1) / 3) / 5],
+             color = cmap.colors[floor((kφ_idx - 1) / 3) / ncolors],
              linestyle = linestyles[1 + mod(kφ_idx, 3)])
-      lines!(ax_ux′_mode_moduli, times, ux′_φFFT[:, kφ_idx],
-             color = cmap.colors[floor((kφ_idx - 1) / 3) / 5],
+      lines!(ax_ux′_mode_moduli, times ./ 86400, ux′_φFFT[kφ_idx, :],
+             color = cmap.colors[floor((kφ_idx - 1) / 3) / ncolors],
              linestyle = linestyles[1 + mod(kφ_idx, 3)])
-      lines!(ax_uy′_mode_moduli, times, uy′_φFFT[:, kφ_idx],
-             color = cmap.colors[floor((kφ_idx - 1) / 3) / 5],
+      lines!(ax_uy′_mode_moduli, times ./ 86400, uy′_φFFT[kφ_idx, :],
+             color = cmap.colors[floor((kφ_idx - 1) / 3) / ncolors],
              linestyle = linestyles[1 + mod(kφ_idx, 3)])
-      lines!(ax_uz′_mode_moduli, times, uz′_φFFT[:, kφ_idx],
-             color = cmap.colors[floor((kφ_idx - 1) / 3) / 5],
+      lines!(ax_uz′_mode_moduli, times ./ 86400, uz′_φFFT[kφ_idx, :],
+             color = cmap.colors[floor((kφ_idx - 1) / 3) / ncolors],
              linestyle = linestyles[1 + mod(kφ_idx, 3)])
    
-      times_growth, b′_φFFT_growth_rate = empirical_growth_rate(times, b′_φFFT[:, kφ_idx])
-      ux′_φFFT_growth_rate = empirical_growth_rate(times, ux′_φFFT[:, kφ_idx])[2]
-      uy′_φFFT_growth_rate = empirical_growth_rate(times, uy′_φFFT[:, kφ_idx])[2]
-      uz′_φFFT_growth_rate = empirical_growth_rate(times, uz′_φFFT[:, kφ_idx])[2]
+      times_growth, b′_φFFT_growth_rate = empirical_growth_rate(times ./ 86400,
+                                                             b′_φFFT[kφ_idx, :])
+      ux′_φFFT_growth_rate = empirical_growth_rate(times, ux′_φFFT[kφ_idx, :])[2]
+      uy′_φFFT_growth_rate = empirical_growth_rate(times, uy′_φFFT[kφ_idx, :])[2]
+      uz′_φFFT_growth_rate = empirical_growth_rate(times, uz′_φFFT[kφ_idx, :])[2]
    
       lines!(ax_b′_mode_growth, times_growth, b′_φFFT_growth_rate,
              label = L"$k_{\phi} =$ %$(round(kφs[kφ_idx]))",
-             color = cmap.colors[floor((kφ_idx - 1) / 3) / 5],
+             color = cmap.colors[floor((kφ_idx - 1) / 3) / ncolors],
              linestyle = linestyles[1 + mod(kφ_idx, 3)])
       lines!(ax_ux′_mode_growth, times_growth, ux′_φFFT_growth_rate,
-             color = cmap.colors[floor((kφ_idx - 1) / 3) / 5],
+             color = cmap.colors[floor((kφ_idx - 1) / 3) / ncolors],
              linestyle = linestyles[1 + mod(kφ_idx, 3)])
       lines!(ax_uy′_mode_growth, times_growth, uy′_φFFT_growth_rate, 
-             color = cmap.colors[floor((kφ_idx - 1) / 3) / 5],
+             color = cmap.colors[floor((kφ_idx - 1) / 3) / ncolors],
              linestyle = linestyles[1 + mod(kφ_idx, 3)])
       lines!(ax_uz′_mode_growth, times_growth, uz′_φFFT_growth_rate,
-             color = cmap.colors[floor((kφ_idx - 1) / 3) / 5],
+             color = cmap.colors[floor((kφ_idx - 1) / 3) / ncolors],
              linestyle = linestyles[1 + mod(kφ_idx, 3)])
    end
    
    fig_mode_moduli[:, 3] = Legend(fig_mode_moduli, ax_b′_mode_moduli)
    fig_mode_growth[:, 3] = Legend(fig_mode_growth, ax_b′_mode_growth)
    
-   save(joinpath("./Plots", "FourierModesLinePlot_$(datetime).png"), fig_mode_moduli)
-   save(joinpath("./Plots", "FourierModesGrowthRates_$(datetime).png"), fig_mode_growth)
+   save(joinpath("./Plots", "FourierModesLinePlot_Nr$(Nr)_Np$(Nφ)_$(datetime).png"), fig_mode_moduli)
+   save(joinpath("./Plots", "FourierModesGrowthRates_Nr$(Nr)_Np$(Nφ)_$(datetime).png"), fig_mode_growth)
 end
 
 ################################################################################

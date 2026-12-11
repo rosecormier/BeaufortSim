@@ -30,9 +30,7 @@ function GridAndDiscretelyBalancedBackgroundFields(gridParams::GridParams,
                                                    gyreParams::GyreParams,
                                                    doubleTanhStratParams::DoubleTanhStratParams,
                                                    perturbParams::PerturbationParams,
-                                                   visParams::VisParams;
-                                                   x_idx = nothing, 
-                                                   y_idx = nothing)
+                                                   visParams::VisParams)
                                                    
    grid = BuildOceananigansRectilinearGrid(gridParams)
    
@@ -157,8 +155,8 @@ function GridAndDiscretelyBalancedBackgroundFields(gridParams::GridParams,
       visualize_B_and_N²_vs_z(b_TWB, 
                               Field(KernelFunctionOperation{Center, Center, Center}(ThermalWindBᶜᶜᶜ, grid)), 
                               Field(KernelFunctionOperation{Center, Center, Center}(LinearBᵃᵃᶜ, grid)), 
-                              grid, x_idx, y_idx, gridParams, gyreParams,
-                              doubleTanhStratParams)
+                              grid, gridParams, gyreParams,
+                              doubleTanhStratParams, visParams)
    end
 
    #######################################

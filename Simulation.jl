@@ -10,13 +10,9 @@ include("Visualization.jl")
 
 using CUDA
 using Dates: canonicalize, format, now
-using Oceananigans.Coriolis
-using Oceananigans.Fields
-using Oceananigans.OutputWriters
-using Oceananigans.Solvers
-using Oceananigans.Units
-using Oceananigans.Utils 
-using Printf
+using Oceananigans.Coriolis, Oceananigans.Fields, Oceananigans.OutputWriters
+using Oceananigans.Solvers, Oceananigans.Units, Oceananigans.Utils 
+using Printf, SearchSortedNearest
 
 ######################
 # SPECIFY PARAMETERS #
@@ -41,18 +37,17 @@ else
    const Δt_save = parse(Float64, ARGS[3])
 end
 
-#Plot 2D slices at these indices
-const x_idx = gridParams.Nx ÷ 2
-const y_idx = gridParams.Ny ÷ 2
-const z_idx = gridParams.Nz
-
 #########################
 # SET UP GRID AND MODEL #
 #########################
 
 grid, backgroundFieldInteriors, B_BCs, initialFields = GridAndDiscretelyBalancedBackgroundFields(
-        gridParams, gyreParams, doubleTanhStratParams, perturbParams, visParams;
-        x_idx = x_idx, y_idx = y_idx)
+        gridParams, gyreParams, doubleTanhStratParams, perturbParams, visParams)
+
+#Plot 2D slices at these indices
+const xSliceIdx = searchsortednearest(xᶜInt(grid, gridParams), visParams.xSlice)
+const ySliceIdx = searchsortednearest(yᶜInt(grid, gridParams), visParams.ySlice)
+const zSliceIdx = searchsortednearest(zᶜInt(grid, gridParams), visParams.zSlice)
 
 if modelParams.useNonhydrostaticModel
    model = NonhydrostaticModel(grid;
@@ -88,8 +83,9 @@ fill_halo_regions!(model.velocities.v)
 fill_halo_regions!(model.velocities.w)
 
 #Print warnings if the respective instabilities are present
-CheckInertialStability(model,  gridParams, gyreParams, visParams; x_idx = x_idx)
-CheckGravitationalStability(model, gridParams, visParams; x_idx = x_idx)
+CheckInertialStability(model, gridParams, gyreParams, visParams;
+                       x_idx = xSliceIdx)
+CheckGravitationalStability(model, gridParams, visParams; x_idx = xSliceIdx)
 
 ######################################################
 # SAVE BACKGROUND STATE AND DEFINE DIAGNOSTIC FIELDS #
@@ -192,35 +188,32 @@ WriteLogFile(simulation, Δt, Δt_save, tf, duration, datetimenow, gridParams,
 #####################
 
 if visParams.do_Fourier_mode_decomp
-   plot_rzMean_φDFT_perturbs_timeseries(datetimenow, grid, gridParams,
+   plot_rzMean_φDFT_perturbs_timeseries(datetimenow, model.grid, gridParams,
                                         visParams, backgroundFields;
                                         t_idx_skip = visParams.t_idx_skip)
 end
 
 if visParams.vis_const_x
-   visualize_fields_2D_slice(datetimenow, "x", x_idx, model.grid, gridParams,
-                             visParams, backgroundFields;
-                             t_idx_skip = visParams.t_idx_skip)
-   visualize_b_and_ζ(datetimenow, "x", x_idx, model.grid, gridParams, simParams,
-                     visParams, backgroundFields; 
+   visualize_fields_2D_slice(datetimenow, "x", xSliceIdx, model.grid,
+                             gridParams, visParams, backgroundFields)
+   visualize_b_and_ζ(datetimenow, "x", xSliceIdx, model.grid, gridParams,
+                     simParams, visParams, backgroundFields; 
                      colorbar_max_fraction = 0.75)
 end
 
 if visParams.vis_const_y
-   visualize_fields_2D_slice(datetimenow, "y", y_idx, model.grid, gridParams,
-                             visParams, backgroundFields;
-                             t_idx_skip = visParams.t_idx_skip)
-   visualize_b_and_ζ(datetimenow, "y", y_idx, model.grid, gridParams, simParams,
-                     visParams, backgroundFields; 
+   visualize_fields_2D_slice(datetimenow, "y", ySliceIdx, model.grid,
+                             gridParams, visParams, backgroundFields)
+   visualize_b_and_ζ(datetimenow, "y", ySliceIdx, model.grid, gridParams,
+                     simParams, visParams, backgroundFields; 
                      colorbar_max_fraction = 0.75)
 end
 
 if visParams.vis_const_z
-   visualize_fields_2D_slice(datetimenow, "z", z_idx, model.grid, gridParams,
-                             visParams, backgroundFields;
-                             t_idx_skip = visParams.t_idx_skip)
-   visualize_b_and_ζ(datetimenow, "z", z_idx, model.grid, gridParams, simParams,
-                     visParams, backgroundFields;
+   visualize_fields_2D_slice(datetimenow, "z", zSliceIdx, model.grid,
+                             gridParams, visParams, backgroundFields)
+   visualize_b_and_ζ(datetimenow, "z", zSliceIdx, model.grid, gridParams,
+                     simParams, visParams, backgroundFields;
                      colorbar_max_fraction = 0.75)
 end
 
