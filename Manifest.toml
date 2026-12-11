@@ -2,7 +2,7 @@
 
 julia_version = "1.10.8"
 manifest_format = "2.0"
-project_hash = "87cd84e84061883a880fd13f67948df621a65880"
+project_hash = "63bb6e3ef692389f69ee7e48cd20acd02b115223"
 
 [[deps.AbstractFFTs]]
 deps = ["LinearAlgebra"]
@@ -2028,6 +2028,11 @@ deps = ["Dates"]
 git-tree-sha1 = "9b81b8393e50b7d4e6d0a9f14e192294d3b7c109"
 uuid = "6c6a2e73-6563-6170-7368-637461726353"
 version = "1.3.0"
+
+[[deps.SearchSortedNearest]]
+git-tree-sha1 = "be77f0db06fc823c9422f8be5ea0bfb101f81268"
+uuid = "e8f3a9d7-1e19-435f-864b-2435d14e4e17"
+version = "0.1.1"
 
 [[deps.SeawaterPolynomials]]
 git-tree-sha1 = "b700ec85301a323666d1c99b2ecf4670dd8b213e"

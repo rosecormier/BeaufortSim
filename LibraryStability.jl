@@ -24,8 +24,8 @@ function CheckInertialStability(model, gridParams::GridParams,
       mkpath("./Plots") #Make visualization directory if nonexistent
       
       #Convert spatial coords to km for readability
-      x = xᶜInt(model.grid, gridParams) ./ 1000
-      y = yᶜInt(model.grid, gridParams) ./ 1000
+      x = xᶠInt(model.grid, gridParams) ./ 1000
+      y = yᶠInt(model.grid, gridParams) ./ 1000
       z = zᶠInt(model.grid, gridParams) ./ 1000
 
       if !isnothing(x_idx)
