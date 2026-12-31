@@ -5,7 +5,7 @@ function WriteLogFile(simulation, Δt, Δt_save, tf, duration, runLabel::String,
                       simParams::SimulationParams,
                       visParams::VisParams)
 
-   logfilepath = joinpath("./Logs", "log_$(runLabel).txt")
+   logfilepath = joinpath(simParams.logs_directory, "log_$(runLabel).txt")
    
    #Make path if nonexistent
    mkpath(dirname(logfilepath))

@@ -36,7 +36,7 @@ end
 
    lat::Float64 = 74.0                              #Latitude (deg. N)
    f::Float64   = 2 * EarthRotationRate * sind(lat) #Coriolis frequency (s^{-1})
-   U::Float64   = 5e-2 * (meter/second^2)           #Maximum gyre speed (at surface)
+   U::Float64   = 2e-2 * (meter/second^2)           #Maximum gyre speed (at surface)
    σr::Float64  = 250 * kilometer                   #Radial gyre length scale
    σz::Float64  = 300.0 * meter                     #Vertical gyre length scale
    
@@ -57,7 +57,7 @@ end
    
    sum_of_modes_perturbation::Bool = true
    
-   number_of_initial_modes::Int64 = 10
+   number_of_initial_modes::Int64 = 1
 end
 
 @kwdef struct DoubleTanhStratParams
@@ -81,6 +81,10 @@ end
    align_time_step::Bool          = false
    minimum_relative_step::Float64 = 1e-9
    
+   checkpoints_directory::String = "./Checkpoints"
+   logs_directory::String        = "./Logs"
+   output_directory::String      = "./Output"
+   
    output_Fields_file_extension::String = "jld2"
    
    save_PKE_full_domain_budget_terms::Bool            = true
@@ -94,12 +98,13 @@ end
    
    #Whether to run various visualization functions
    do_Fourier_mode_decomp::Bool = true
-   vis_const_x::Bool            = true
+   vis_const_x::Bool            = false
    vis_const_y::Bool            = false
-   vis_const_z::Bool            = true
+   vis_const_z::Bool            = false
    vis_norms::Bool              = false
    vis_energetics::Bool         = false
    vis_B_and_N²::Bool           = false
+   vis_B_and_Uφ::Bool           = false
    
    #Note: these can currently only be done on CPU
    vis_z_grid::Bool          = false
@@ -115,12 +120,18 @@ end
    zSlice::Float64 = -0 * meter
    
    #Size of uniformly polar grid for Fourier decompositions
-   Nr::Int64 = 500
-   Nφ::Int64 = 30
+   Nr::Int64 = 25
+   Nφ::Int64 = 10
    
    #Colormaps for heatmaps
    colormaps = Dict("b" => :viridis,
+                    "B" => :viridis,
                     "u" => Reverse(:RdBu_5),
+                    "Uφ" => Reverse(:Blues),
                     "ζ" => Reverse(:RdBu_5),
-                    "ζa" => :viridis)
+                    "ζa" => :viridis,
+                    "FourierModes" => :Reds)
+
+   #Colorscheme (categorical) for line plots showing Fourier modes
+   kφScheme = :turbo
 end

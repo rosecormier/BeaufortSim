@@ -159,13 +159,13 @@ function plot_frame_heatmaps_b_ur_uφ_uz(ax_b, ax_ur, ax_uφ, ax_uz, dictFields,
                        colormap = visParams.colormaps["b"])
       hm_ur = heatmap!(ax_ur, axis1, axis2_zC, dictFields["ur"],
                        colorrange = colorranges["ur"], 
-                       colormap = visParams.colormap["u"])
+                       colormap = visParams.colormaps["u"])
       hm_uφ = heatmap!(ax_uφ, axis1, axis2_zC, dictFields["uφ"],
                        colorrange = colorranges["uφ"], 
-                       colormap = visParams.colormap["u"])
+                       colormap = visParams.colormaps["u"])
       hm_uz = heatmap!(ax_uz, axis1, axis2_zF, dictFields["uz"],
                        colorrange = colorranges["uz"], 
-                       colormap = visParams.colormap["u"])
+                       colormap = visParams.colormaps["u"])
 
    elseif !fixed_colorbar #Colorbar adjusts on every frame
       

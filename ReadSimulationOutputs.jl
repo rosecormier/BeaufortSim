@@ -5,18 +5,18 @@ using Oceananigans.OutputReaders
 # FUNCTIONS TO HANDLE NETCDF DATASETS #
 #######################################
 
-function PadFilenames(datetime; prefix = "output")
+function PadFilenames(datetime, p::SimulationParams; prefix = "output")
    #=
    Prefix filenames with zeros until alphanumeric order of filenames is the same
     as chronological order of data intervals contained by the respective files.
    =#
 
-   outfile_paths = glob("./Output/$(prefix)_$(datetime)_part*")
+   outfile_paths = glob(joinpath(p.output_directory, "$(prefix)_$(datetime)_part*"))
 
    if length(outfile_paths) > 9
       for file_path in outfile_paths
-         if length(file_path) == 38
-	          mv(file_path, replace(file_path, "_part" => "_part0"))
+         if length(file_path) == length(p.output_directory) + 31
+            mv(file_path, replace(file_path, "_part" => "_part0"))
          end
       end
    end
@@ -78,8 +78,10 @@ end
 # FUNCTIONS TO HANDLE JLD2 DATASETS #
 #####################################
 
-function LoadFieldTimeseries(field::String, runLabel::String)
-   TS = FieldTimeSeries("./Output/output_$(runLabel)", field; backend = OnDisk())
+function LoadFieldTimeseries(field::String, runLabel::String,
+                             p::SimulationParams)
+   TS = FieldTimeSeries(joinpath(p.output_directory, "output_$(runLabel)"), 
+                        field; backend = OnDisk())
 end
 
 function OpenJLD2Output(outfilename)

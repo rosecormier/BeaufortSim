@@ -67,8 +67,9 @@ function StandardSimulationOutputFields(model, backgroundFields)
                   )
                   
    if simParams.output_Fields_file_extension == "jld2"
-      pointwise_PKE = KernelFunctionOperation{Center, Center, Center}(PKE_ccc, model.grid, ux, uy, uz, backgroundFields[:Ux], backgroundFields[:Uy], backgroundFields[:Uz])
-      FieldOutputs = merge(FieldOutputs, (PKE = pointwise_PKE,))
+      pointwise_PKE = KernelFunctionOperation{Center, Center, Center}(PKE_ccc, model.grid, ux, uy, uz, 
+                                  backgroundFields[:Ux], backgroundFields[:Uy], backgroundFields[:Uz])
+      FieldOutputs  = merge(FieldOutputs, (PKE = pointwise_PKE,))
    end
 
    ux′_norm(model) = perturbation_norm(ux, backgroundFields[:Ux])
@@ -97,46 +98,46 @@ function EnergyDiagnosticOutputs(s::Simulation,
    
    if simParams.save_PKE_full_domain_budget_terms
       energy_diagnostics = merge(energy_diagnostics,
-                                 (total_PKE          = PKE(s, backgroundFields),
-                                  total_PAPE_to_PKE  = PAPE_to_PKE(s, backgroundFields),
-                                  total_BTI_transfer = BTI_transfer(s, backgroundFields),
-                                  total_BCI_transfer = BCI_transfer(s, backgroundFields)
-                                 )
+                        (total_PKE          = PKE(s, backgroundFields),
+                         total_PAPE_to_PKE  = PAPE_to_PKE(s, backgroundFields),
+                         total_BTI_transfer = BTI_transfer(s, backgroundFields),
+                         total_BCI_transfer = BCI_transfer(s, backgroundFields)
+                        )
                                 )
    end
    if simParams.save_PKE_gyre_budget_terms
       energy_diagnostics = merge(energy_diagnostics,
-                                 (gyre_PKE          = gyre_PKE(s, gyreParams),
-                                  gyre_PAPE_to_PKE  = gyre_PAPE_to_PKE(s, gyreParams),
-                                  gyre_BTI_transfer = gyre_BTI_transfer(s, gyreParams, backgroundFields),
-                                  gyre_BCI_transfer = gyre_BCI_transfer(s, gyreParams, backgroundFields)
-                                 )
+        (gyre_PKE          = gyre_PKE(s, gyreParams),
+         gyre_PAPE_to_PKE  = gyre_PAPE_to_PKE(s, gyreParams),
+         gyre_BTI_transfer = gyre_BTI_transfer(s, gyreParams, backgroundFields),
+         gyre_BCI_transfer = gyre_BCI_transfer(s, gyreParams, backgroundFields)
+        )
                                 )
    end
    if simParams.save_individual_Cartesian_bkgd_energy_to_PKE_terms
       energy_diagnostics = merge(energy_diagnostics,
-                                 (total_bkgd_transfer = bkgd_to_PKE_transfer(s, backgroundFields),
-                                  total_bkgd_xxx = bkgd_transfer_ux′ux′∂xUx(s, backgroundFields),
-                                  total_bkgd_xyx = bkgd_transfer_ux′uy′∂yUx(s, backgroundFields),
-                                  total_bkgd_xzx = bkgd_transfer_ux′uz′∂zUx(s, backgroundFields),
-                                  total_bkgd_yxy = bkgd_transfer_uy′ux′∂xUy(s, backgroundFields),
-                                  total_bkgd_yyy = bkgd_transfer_uy′uy′∂yUy(s, backgroundFields),
-                                  total_bkgd_yzy = bkgd_transfer_uy′uz′∂zUy(s, backgroundFields),
-                                  total_bkgd_zxz = bkgd_transfer_uz′ux′∂xUz(s, backgroundFields),
-                                  total_bkgd_zyz = bkgd_transfer_uz′uy′∂yUz(s, backgroundFields),
-                                  total_bkgd_zzz = bkgd_transfer_uz′uz′∂zUz(s, backgroundFields)
-                                 )
+           (total_bkgd_transfer = bkgd_to_PKE_transfer(s, backgroundFields),
+            total_bkgd_xxx      = bkgd_transfer_ux′ux′∂xUx(s, backgroundFields),
+            total_bkgd_xyx      = bkgd_transfer_ux′uy′∂yUx(s, backgroundFields),
+            total_bkgd_xzx      = bkgd_transfer_ux′uz′∂zUx(s, backgroundFields),
+            total_bkgd_yxy      = bkgd_transfer_uy′ux′∂xUy(s, backgroundFields),
+            total_bkgd_yyy      = bkgd_transfer_uy′uy′∂yUy(s, backgroundFields),
+            total_bkgd_yzy      = bkgd_transfer_uy′uz′∂zUy(s, backgroundFields),
+            total_bkgd_zxz      = bkgd_transfer_uz′ux′∂xUz(s, backgroundFields),
+            total_bkgd_zyz      = bkgd_transfer_uz′uy′∂yUz(s, backgroundFields),
+            total_bkgd_zzz      = bkgd_transfer_uz′uz′∂zUz(s, backgroundFields)
+           )
                                 )
    end
    if simParams.save_total_ME_budgets_terms
       energy_diagnostics = merge(energy_diagnostics,
-                                 (total_KE            = total_KE(s),
-                                  total_KE_adv_flux   = total_KE_advective_flux(s),
-                                  total_pressure_work = total_pressure_work(s, modelParams),
-                                  total_KE_production = total_KE_production(s, modelParams),
-                                  total_PE            = total_PE(s),
-                                  total_gravity_work  = total_gravity_work(s, GravitationalAcceleration)
-                                 )
+         (total_KE            = total_KE(s),
+          total_KE_adv_flux   = total_KE_advective_flux(s),
+          total_pressure_work = total_pressure_work(s, modelParams),
+          total_KE_production = total_KE_production(s, modelParams),
+          total_PE            = total_PE(s),
+          total_gravity_work  = total_gravity_work(s, GravitationalAcceleration)
+         )
                                 )
    end
    
@@ -165,34 +166,36 @@ function CreateSimulation(model, Δt, tf, Δt_save, simParams::SimulationParams,
                                                            gyreParams,
                                                            backgroundFields)
    
-   outputFieldsFilePath  = joinpath("./Output", "output_$(runLabel).$(simParams.output_Fields_file_extension)")
-   outputScalarsFilePath = joinpath("./Output", "scalars_$(runLabel).nc")
+   outputFieldsFilePath  = joinpath(simParams.output_directory,
+                                    "output_$(runLabel).$(simParams.output_Fields_file_extension)")
+   outputScalarsFilePath = joinpath(simParams.output_directory,
+                                    "scalars_$(runLabel).nc")
    
    if energetics_outputs != (; )
-      energeticsFilePath = joinpath("./Output", "energetics_$(datetimenow).nc")
+      energeticsFilePath = joinpath(simParams.output_directory,
+                                    "energetics_$(datetimenow).nc")
    end
    
-   scalar_writer = NetCDFWriter(model, 
-                                   scalar_outputs,
-		                               filename = outputScalarsFilePath, 
-				                           schedule = TimeInterval(Δt_save),
-                                   array_type = Array{Float64},
-                                   file_splitting = FileSizeLimit(30GiB),
-		                               dimensions = (ux′_norm = (),
-					                                       uy′_norm = (),
-					                                       ur′_norm = (),
-					                                       uφ′_norm = (),
-					                                       uz′_norm = (),
-					                                       b′_norm  = ()
-                                                )
-                                  )
+   scalar_writer = NetCDFWriter(model, scalar_outputs,
+		                            filename = outputScalarsFilePath, 
+				                        schedule = TimeInterval(Δt_save),
+                                array_type = Array{Float64},
+                                file_splitting = FileSizeLimit(30GiB),
+		                            dimensions = (ux′_norm = (),
+					                                    uy′_norm = (),
+					                                    ur′_norm = (),
+					                                    uφ′_norm = (),
+					                                    uz′_norm = (),
+					                                    b′_norm  = ()
+                                             )
+                               )
                                   
    energy_writer = NetCDFWriter(model, energetics_outputs,
-                             filename = energeticsFilePath,
-                             schedule = TimeInterval(Δt_save),
-                             array_type = Array{Float64},
-                             file_splitting = FileSizeLimit(30GiB)
-                            )
+                                filename = energeticsFilePath,
+                                schedule = TimeInterval(Δt_save),
+                                array_type = Array{Float64},
+                                file_splitting = FileSizeLimit(30GiB)
+                               )
    
    if simParams.output_Fields_file_extension == "nc"
       
