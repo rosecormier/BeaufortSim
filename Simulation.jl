@@ -112,17 +112,19 @@ Ur = Field(KernelFunctionOperation{Center, Center, Center}(vector_r_component_cc
 Uφ = Field(KernelFunctionOperation{Center, Center, Center}(vector_φ_component_ccc, model.grid, UxInterior, UyInterior))
 
 #Prescribe background values to those fields
+set!(B, BInterior)
 set!(Ux, UxInterior)
 set!(Uy, UyInterior)
 set!(Uz, UzInterior)
-set!(B, BInterior)
 
+fill_halo_regions!(B)
 fill_halo_regions!(Ux)
 fill_halo_regions!(Uy)
 fill_halo_regions!(Uz)
-fill_halo_regions!(B)
 
-##visualize_B_and_Uφ_vs_r_and_z(datetimenow, model.grid, gridParams, B, Uφ)
+if visParams.vis_B_and_Uφ
+   visualize_B_and_Uφ_vs_r_and_z(datetimenow, model.grid, gridParams, B, Uφ)
+end
 
 #Set the background vorticity field values
 ζ_bkgd = CenterField(model.grid)
@@ -159,13 +161,13 @@ simulation = CreateSimulation(model, Δt, tf, Δt_save, simParams, modelParams,
                               gyreParams, backgroundFields, datetimenow)
 
 #Make paths if nonexistent
-mkpath("./Checkpoints")
-mkpath("./Logs")
-mkpath("./Output")
+mkpath(simParams.checkpoints_directory)
+mkpath(simParams.logs_directory)
+mkpath(simParams.output_directory)
 
 simulation.output_writers[:checkpointer] = Checkpointer(model; 
                                                         schedule = TimeInterval(simParams.Δt_checkpt),
-                                                        dir = "Checkpoints", 
+                                                        dir = simParams.checkpoints_directory, 
 			    	                                            prefix = "checkpoint_$(datetimenow)"
                                                        )
 
@@ -175,9 +177,9 @@ run!(simulation; pickup = false)
 duration = canonicalize(now() - datetimestart)
 
 #Append zeros to filenames so they can be accessed in chronological order
-PadFilenames(datetimenow)
-PadFilenames(datetimenow; prefix = "energetics")
-PadFilenames(datetimenow; prefix = "scalars")
+PadFilenames(datetimenow, simParams)
+PadFilenames(datetimenow, simParams; prefix = "energetics")
+PadFilenames(datetimenow, simParams; prefix = "scalars")
 
 WriteLogFile(simulation, Δt, Δt_save, tf, duration, datetimenow, gridParams,
              gyreParams, doubleTanhStratParams, perturbParams, simParams,
@@ -189,8 +191,7 @@ WriteLogFile(simulation, Δt, Δt_save, tf, duration, datetimenow, gridParams,
 
 if visParams.do_Fourier_mode_decomp
    plot_rzMean_φDFT_perturbs_timeseries(datetimenow, model.grid, gridParams,
-                                        visParams, backgroundFields;
-                                        t_idx_skip = visParams.t_idx_skip)
+                                        simParams, visParams, backgroundFields)
 end
 
 if visParams.vis_const_x
@@ -218,15 +219,15 @@ if visParams.vis_const_z
 end
 
 if visParams.vis_norms
-   visualize_norms(datetimenow; 
+   visualize_norms(datetimenow, simParams, visParams;
                    idxStartLinGrowth_b = 2, idxEndLinGrowth_b = -1,
                    idxStartLinGrowth_ur = 2, idxEndLinGrowth_ur = 5,
                    idxStartLinGrowth_uφ = 2, idxEndLinGrowth_uφ = 5,
                    idxStartLinGrowth_ux = 2, idxEndLinGrowth_ux = 5,
                    idxStartLinGrowth_uy = 2, idxEndLinGrowth_uy = 5,
                    idxStartLinGrowth_uz = 2, idxEndLinGrowth_uz = 5,
-                   idxStartPlot = 2, idxEndPlot = -1, 
-                   growth_rate = "timeseries", t_skip_idx = visParams.t_idx_skip)
+                   idxStartPlot = 2, idxEndPlot = -1,
+                   growth_rate = "timeseries")
 end
 
 if visParams.vis_energetics
