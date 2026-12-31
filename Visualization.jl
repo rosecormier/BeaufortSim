@@ -78,17 +78,19 @@ function visualize_B_and_Uφ_vs_r_and_z(datetime, grid, p::GridParams, B, Uφ)
    @compute Uφ_0 = InterpolatedOperation(Uφ, y = 0)
    
    fig   = Figure(size = (800, 400), figure_padding = (10, 50, 10, 10))
-   ax_B  = Axis(fig[1, 1], xlabel = L"$r$ [km]", ylabel = L"$z$ [m]",
-                title = "Background buoyancy", tellwidth = false)
-   ax_Uφ = Axis(fig[1, 2], xlabel = L"$r$ [km]", ylabel = L"$z$ [m]",
-                title = "Background azimuthal velocity", tellwidth = false)
+   ax_B  = Axis(fig[1, 1], xlabel = "Lateral distance from gyre centre [km]",
+                ylabel = L"$z$ [m]", title = "Background buoyancy",
+                tellwidth = false)
+   ax_Uφ = Axis(fig[1, 2], xlabel = "Lateral distance from gyre centre [km]",
+                ylabel = L"$z$ [m]", title = "Background azimuthal velocity",
+                tellwidth = false)
    
    hm_B  = heatmap!(ax_B, xᶜInt(grid, p), zᶜInt(grid, p), B_0,
                     colorrange = GetSymmetricRangeLims(B_0),
-                    colormap = :viridis)
+                    colormap = visParams.colormaps["B"])
    hm_Uφ = heatmap!(ax_Uφ, xᶜInt(grid, p), zᶜInt(grid, p), Uφ_0,
                     colorrange = GetNonpositiveRangeLims(Uφ_0),
-                    colormap = Reverse(:Blues))
+                    colormap = visParams.colormaps["Uφ"])
             
    Colorbar(fig[2, 1], hm_B, tickformat = "{:.1e}", label = L"m/s$^2$", vertical = false)
    Colorbar(fig[2, 2], hm_Uφ, tickformat = "{:.1e}", label = "m/s", vertical = false)
@@ -99,7 +101,8 @@ end
 
 ################################################################################
 
-function visualize_norms(datetime; 
+function visualize_norms(datetime, simParams::SimulationParams,
+    visParams::VisParams;
 		idxStartLinGrowth_b = 2, idxEndLinGrowth_b = -1,
     idxStartLinGrowth_ur = nothing, idxEndLinGrowth_ur = nothing,
 		idxStartLinGrowth_uφ = nothing, idxEndLinGrowth_uφ = nothing,
@@ -108,14 +111,16 @@ function visualize_norms(datetime;
 		idxStartLinGrowth_uz = nothing, idxEndLinGrowth_uz = nothing,
 		idxStartPlot = 2, idxEndPlot = -1, growth_rate = "linear_best_fit")
 
-   scalars_ds, times, Nt, chron_idcs = OpenScalarsDataset(glob("./Output/scalars_$(datetime)*"))
+   scalars_ds, times, Nt, chron_idcs = OpenScalarsDataset(
+          glob(joinpath(simParams.output_directory, "scalars_$(datetime)*"))
+                                                         )
    
    if idxEndPlot < 0
       idxEndPlot = Nt + idxEndPlot #Make idxEndPlot a positive integer
    end
    
    #Define range of t-indices to be plotted (this is only for readability)
-   tPlotRange = idxStartPlot:visParams.t_skip_idx:idxEndPlot
+   tPlotRange = idxStartPlot:visParams.t_idx_skip:idxEndPlot
    
    #Retain only necessary portion of 'times' data and update Nt accordingly
    times = times[tPlotRange]
@@ -306,8 +311,9 @@ end
 
 function visualize_PKE(datetime, grid, simParams::SimulationParams)
 
-   outfile_list          = glob("./Output/energetics_$(datetime)*")
-   ds, t, Nt, chron_idcs = OpenEnergeticsDataset(outfile_list)
+   ds, t, Nt, chron_idcs = OpenEnergeticsDataset(
+          glob(joinpath(simParams.output_directory, "energetics_$(datetime)*"))
+                                                )
 
    if simParams.save_PKE_full_domain_budget_terms
    
@@ -549,8 +555,8 @@ function visualize_b_and_ζ(datetime, const_dimension, const_dimension_idx, grid
       
    elseif simParams.output_Fields_file_extension == "jld2"
       
-      b_TS = LoadFieldTimeseries("b", datetime)
-      ζ_TS = LoadFieldTimeseries("ζ", datetime)
+      b_TS = LoadFieldTimeseries("b", datetime, simParams)
+      ζ_TS = LoadFieldTimeseries("ζ", datetime, simParams)
       
       times = b_TS.times ./ 86400
       Nt    = length(times)
@@ -701,8 +707,9 @@ end
 
 function visualize_fields_2D_slice(datetime, const_dimension,
                                    const_dimension_idx, grid,
-                                   gridParams::GridParams, visParams::VisParams,
-                                   backgroundFields;
+                                   gridParams::GridParams, 
+                                   simParams::SimulationParams, 
+                                   visParams::VisParams, backgroundFields;
                                    plot_animation = true,
                                    colorbar_max_fraction = 1,
                                    plot_speed_animation = false)
@@ -737,10 +744,10 @@ function visualize_fields_2D_slice(datetime, const_dimension,
    
    elseif simParams.output_Fields_file_extension == "jld2"
       
-      b_TS  = LoadFieldTimeseries("b", datetime)
-      ur_TS = LoadFieldTimeseries("ur", datetime)
-      uφ_TS = LoadFieldTimeseries("uφ", datetime)
-      uz_TS = LoadFieldTimeseries("uz", datetime)
+      b_TS  = LoadFieldTimeseries("b", datetime, simParams)
+      ur_TS = LoadFieldTimeseries("ur", datetime, simParams)
+      uφ_TS = LoadFieldTimeseries("uφ", datetime, simParams)
+      uz_TS = LoadFieldTimeseries("uz", datetime, simParams)
       
       times = b_TS.times ./ 86400
       Nt    = length(times)
@@ -1003,13 +1010,13 @@ end
 
 ################################################################################
 
-function plot_rzMean_φDFT_perturbs_timeseries(datetime, grid, 
-                                              gridParams::GridParams, 
-                                              visParams::VisParams, 
-                                              backgroundFields; 
-                                              t_idx_skip = 1, 
-                                              rCoordsCylGrid = nothing,
-                                              φCoordsCylGrid = nothing)
+function plot_rzMean_φDFT_perturbs_timeseries(datetime, grid,
+                                              gridParams::GridParams,
+                                              simParams::SimulationParams,
+                                              visParams::VisParams,
+                                              backgroundFields;
+                                              rCylGrid = nothing,
+                                              φCylGrid = nothing)
    
    Nr, Nφ = visParams.Nr, visParams.Nφ
    
@@ -1017,35 +1024,42 @@ function plot_rzMean_φDFT_perturbs_timeseries(datetime, grid,
    # Append any missing data to nc file #
    ######################################
    
-   b_TS  = LoadFieldTimeseries("b", datetime)
-   ux_TS = LoadFieldTimeseries("ux", datetime)
-   uy_TS = LoadFieldTimeseries("uy", datetime)
-   uz_TS = LoadFieldTimeseries("uz", datetime)
+   b_TS  = LoadFieldTimeseries("b", datetime, simParams)
+   ux_TS = LoadFieldTimeseries("ux", datetime, simParams)
+   uy_TS = LoadFieldTimeseries("uy", datetime, simParams)
+   uz_TS = LoadFieldTimeseries("uz", datetime, simParams)
    
    times = b_TS.times
    Nt    = length(times)
    
    #Create nc file for computed data, if it doesn't already exist
-   rCoordsCylGrid, φCoordsCylGrid, kφs = SetUpFourierTransformedDataFile(datetime,
-                              Nr, Nφ, gridParams, grid; 
-                              rCoords = rCoordsCylGrid, φCoords = φCoordsCylGrid)
+   rCylGrid, φCylGrid, kφs = SetUpFourierTransformedDataFile(datetime, Nr, Nφ,
+                                         gridParams, simParams, grid; 
+                                         rCoords = rCylGrid, φCoords = φCylGrid)
    
-   FT_ds = NCDataset("./Output/Fourier_transformed_data_Nr$(Nr)_Np$(Nφ)_$(datetime).nc",
+   FT_ds = NCDataset(joinpath(simParams.output_directory,
+                              "Fourier_transformed_data_Nr$(Nr)_Np$(Nφ)_$(datetime).nc"),
                      "a")
+
+   #If times aren't already present in nc file, write them
    
-   #If times aren't already present in nc file, write them.
-   if !haskey(FT_ds, "t") || Nt > length(FT_ds[:t])
-   
+   if haskey(FT_ds, :t) && Nt > length(FT_ds[:t])
       if length(FT_ds[:t]) == 0
          first_t_idx_missing = 1
       else
-         first_t_idx_missing = findfirst(times > FT_ds[:t][end])
+         first_t_idx_missing = findfirst(times .> FT_ds[:t][end])
       end
-      
-      FT_ds[:t][first_t_idx_missing:Nt] = times[first_t_idx_missing:end]
    else
       first_t_idx_missing = 1
    end
+   
+   FT_ds[:t][first_t_idx_missing:Nt] = times[first_t_idx_missing:end]
+   
+   #compute_φFFT_of_sim_Field(backgroundFields[:B], grid, gridParams,
+   #                                Nr, Nφ;
+   #                                rCoordsCylGrid = rCoordsCylGrid,
+   #                                φCoordsCylGrid = φCoordsCylGrid, kφs = kφs,
+   #                                rAvg = true, zAvg = true)
    
    B  = adapt(Array, interior(backgroundFields[:B]))
    Ux = adapt(Array, interior(backgroundFields[:Ux]))
@@ -1061,28 +1075,26 @@ function plot_rzMean_φDFT_perturbs_timeseries(datetime, grid,
    uy′_φFFT = Array{Float64}(undef, length(kφs), Nt + 1 - first_t_idx_missing)
    uz′_φFFT = Array{Float64}(undef, length(kφs), Nt + 1 - first_t_idx_missing)
    
-   for n in first_t_idx_missing:t_idx_skip:Nt
+   for n in first_t_idx_missing:visParams.t_idx_skip:Nt
+      
+      nShifted = n - first_t_idx_missing + 1
 
-      b′_φFFT[:, n]  = compute_φFFT_of_sim_Field(b_TS[n] - B, xᶜ, yᶜ, zᶜ,
-                                     gridParams, Nr, Nφ;
-                                     rCoordsCylGrid = rCoordsCylGrid,
-                                     φCoordsCylGrid = φCoordsCylGrid,
-                                     kφs = kφs, rAvg = true, zAvg = true)
-      ux′_φFFT[:, n] = compute_φFFT_of_sim_Field(ux_TS[n] - Ux, xᶠ, yᶜ, zᶜ,
-                                     gridParams, Nr, Nφ;
-                                     rCoordsCylGrid = rCoordsCylGrid,
-                                     φCoordsCylGrid = φCoordsCylGrid,
-                                     kφs = kφs, rAvg = true, zAvg = true)
-      uy′_φFFT[:, n] = compute_φFFT_of_sim_Field(uy_TS[n] - Uy, xᶜ, yᶠ, zᶜ,
-                                     gridParams, Nr, Nφ;
-                                     rCoordsCylGrid = rCoordsCylGrid,
-                                     φCoordsCylGrid = φCoordsCylGrid,
-                                     kφs = kφs, rAvg = true, zAvg = true)
-      uz′_φFFT[:, n] = compute_φFFT_of_sim_Field(uz_TS[n] - Uz, xᶜ, yᶜ, zᶠ,
-                                     gridParams, Nr, Nφ;
-                                     rCoordsCylGrid = rCoordsCylGrid,
-                                     φCoordsCylGrid = φCoordsCylGrid,
-                                     kφs = kφs, rAvg = true, zAvg = true)       
+      b′_φFFT[:, nShifted]  = compute_φFFT_of_sim_Field(
+                               b_TS[n] - B, xᶜ, yᶜ, zᶜ, gridParams, Nr, Nφ;
+                               rCylGrid = rCylGrid, φCylGrid = φCylGrid,
+                               kφs = kφs, rAvg = true, zAvg = true)
+      ux′_φFFT[:, nShifted] = compute_φFFT_of_sim_Field(
+                               ux_TS[n] - Ux, xᶠ, yᶜ, zᶜ, gridParams, Nr, Nφ;
+                               rCylGrid = rCylGrid, φCylGrid = φCylGrid,
+                               kφs = kφs, rAvg = true, zAvg = true)
+      uy′_φFFT[:, nShifted] = compute_φFFT_of_sim_Field(
+                               uy_TS[n] - Uy, xᶜ, yᶠ, zᶜ, gridParams, Nr, Nφ;
+                               rCylGrid = rCylGrid, φCylGrid = φCylGrid,
+                               kφs = kφs, rAvg = true, zAvg = true)
+      uz′_φFFT[:, nShifted] = compute_φFFT_of_sim_Field(
+                               uz_TS[n] - Uz, xᶜ, yᶜ, zᶠ, gridParams, Nr, Nφ;
+                               rCylGrid = rCylGrid, φCylGrid = φCylGrid,
+                               kφs = kφs, rAvg = true, zAvg = true)       
    end
    
    #If Fourier-transformed field variables aren't already present in nc file,
@@ -1107,13 +1119,15 @@ function plot_rzMean_φDFT_perturbs_timeseries(datetime, grid,
              attrib = OrderedDict("units" => "metres squared per second squared", 
                                   "long_name" => "Squared modulus of r- and z-averaged azimuthal components of vertical-velocity perturbation"))
    end
+   
    close(FT_ds)
    
    ##########################
    # Load data from nc file #
    ##########################
    
-   FT_ds = NCDataset("./Output/Fourier_transformed_data_Nr$(Nr)_Np$(Nφ)_$(datetime).nc",
+   FT_ds = NCDataset(joinpath(simParams.output_directory,
+                              "Fourier_transformed_data_Nr$(Nr)_Np$(Nφ)_$(datetime).nc"),
                      "r")
    
    times    = FT_ds[:t][:]
@@ -1198,30 +1212,33 @@ function plot_rzMean_φDFT_perturbs_timeseries(datetime, grid,
                              title = L"Growth rates of azimuthal Fourier components of $u_z'$")
    
    linestyles = [:dash, :dot, :solid]
-   
-   ncolors = ceil(Int, (length(kφs) / 3))
-   cmap = cgrad(colorschemes[:seaborn_bright], ncolors, categorical = true)
+   ncolors    = ceil(Int, (length(kφs) / 3))
+   cmap       = cgrad(colorschemes[visParams.kφScheme], ncolors,
+                      categorical = true)
    
    for kφ_idx in 1:length(kφs)
-      lines!(ax_b′_mode_moduli, times ./ 86400, b′_φFFT[kφ_idx, :],
+      lines!(ax_b′_mode_moduli, times ./ 86400, b′_φFFT[:, kφ_idx],
              label = L"$k_{\phi} =$ %$(round(kφs[kφ_idx]))",
              color = cmap.colors[floor((kφ_idx - 1) / 3) / ncolors],
              linestyle = linestyles[1 + mod(kφ_idx, 3)])
-      lines!(ax_ux′_mode_moduli, times ./ 86400, ux′_φFFT[kφ_idx, :],
+      lines!(ax_ux′_mode_moduli, times ./ 86400, ux′_φFFT[:, kφ_idx],
              color = cmap.colors[floor((kφ_idx - 1) / 3) / ncolors],
              linestyle = linestyles[1 + mod(kφ_idx, 3)])
-      lines!(ax_uy′_mode_moduli, times ./ 86400, uy′_φFFT[kφ_idx, :],
+      lines!(ax_uy′_mode_moduli, times ./ 86400, uy′_φFFT[:, kφ_idx],
              color = cmap.colors[floor((kφ_idx - 1) / 3) / ncolors],
              linestyle = linestyles[1 + mod(kφ_idx, 3)])
-      lines!(ax_uz′_mode_moduli, times ./ 86400, uz′_φFFT[kφ_idx, :],
+      lines!(ax_uz′_mode_moduli, times ./ 86400, uz′_φFFT[:, kφ_idx],
              color = cmap.colors[floor((kφ_idx - 1) / 3) / ncolors],
              linestyle = linestyles[1 + mod(kφ_idx, 3)])
    
       times_growth, b′_φFFT_growth_rate = empirical_growth_rate(times ./ 86400,
-                                                             b′_φFFT[kφ_idx, :])
-      ux′_φFFT_growth_rate = empirical_growth_rate(times, ux′_φFFT[kφ_idx, :])[2]
-      uy′_φFFT_growth_rate = empirical_growth_rate(times, uy′_φFFT[kφ_idx, :])[2]
-      uz′_φFFT_growth_rate = empirical_growth_rate(times, uz′_φFFT[kφ_idx, :])[2]
+                                                             b′_φFFT[:, kφ_idx])
+      ux′_φFFT_growth_rate              = empirical_growth_rate(times ./ 86400,
+                                                         ux′_φFFT[:, kφ_idx])[2]
+      uy′_φFFT_growth_rate              = empirical_growth_rate(times ./ 86400,
+                                                         uy′_φFFT[:, kφ_idx])[2]
+      uz′_φFFT_growth_rate              = empirical_growth_rate(times ./ 86400,
+                                                         uz′_φFFT[:, kφ_idx])[2]
    
       lines!(ax_b′_mode_growth, times_growth, b′_φFFT_growth_rate,
              label = L"$k_{\phi} =$ %$(round(kφs[kφ_idx]))",
