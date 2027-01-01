@@ -196,7 +196,7 @@ end
 
 if visParams.vis_const_x
    visualize_fields_2D_slice(datetimenow, "x", xSliceIdx, model.grid,
-                             gridParams, visParams, backgroundFields)
+                             gridParams, simParams, visParams, backgroundFields)
    visualize_b_and_ζ(datetimenow, "x", xSliceIdx, model.grid, gridParams,
                      simParams, visParams, backgroundFields; 
                      colorbar_max_fraction = 0.75)
@@ -204,7 +204,7 @@ end
 
 if visParams.vis_const_y
    visualize_fields_2D_slice(datetimenow, "y", ySliceIdx, model.grid,
-                             gridParams, visParams, backgroundFields)
+                             gridParams, simParams, visParams, backgroundFields)
    visualize_b_and_ζ(datetimenow, "y", ySliceIdx, model.grid, gridParams,
                      simParams, visParams, backgroundFields; 
                      colorbar_max_fraction = 0.75)
@@ -212,7 +212,7 @@ end
 
 if visParams.vis_const_z
    visualize_fields_2D_slice(datetimenow, "z", zSliceIdx, model.grid,
-                             gridParams, visParams, backgroundFields)
+                             gridParams, simParams, visParams, backgroundFields)
    visualize_b_and_ζ(datetimenow, "z", zSliceIdx, model.grid, gridParams,
                      simParams, visParams, backgroundFields;
                      colorbar_max_fraction = 0.75)
